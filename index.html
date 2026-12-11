@@ -142,13 +142,13 @@
       </div>
       <div id="tooltip"></div>
     </div>
-    <div class="legend">
-      <span class="it"><span class="sw" style="background:var(--green)"></span>Bullish Active (CE Long / PE Short)</span>
-      <span class="it"><span class="sw" style="border:2px solid var(--green);background:transparent"></span>Bullish Closed</span>
-      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>Bullish Excess Closure</span>
-      <span class="it"><span class="sw" style="background:var(--red)"></span>Bearish Active (CE Short / PE Long)</span>
-      <span class="it"><span class="sw" style="border:2px solid var(--red);background:transparent"></span>Bearish Closed</span>
-      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--red),var(--red) 3.5px,var(--red-dim) 3.5px,var(--red-dim) 7px);border:1px solid var(--red)"></span>Bearish Excess Closure</span>
+        <div class="legend">
+      <span class="it"><span class="sw" style="background:var(--green)"></span>Active Fresh Long (+ve)</span>
+      <span class="it"><span class="sw" style="border:2px solid var(--green);background:transparent"></span>Closed Fresh Long</span>
+      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--red),var(--red) 3.5px,var(--red-dim) 3.5px,var(--red-dim) 7px);border:1px solid var(--red)"></span>Excess Long Unwinding (&gt; today's longs)</span>
+      <span class="it"><span class="sw" style="background:var(--red)"></span>Active Fresh Shorts (−ve)</span>
+      <span class="it"><span class="sw" style="border:2px solid var(--red);background:transparent"></span>Closed Fresh Shorts</span>
+      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>Excess Short Covering (&gt; today's shorts)</span>
     </div>
     <div class="sliderrow">
       <span class="tlabel" id="startLbl"></span>
@@ -159,8 +159,7 @@
       <span class="tlabel" id="endLbl" style="text-align:right"></span>
     </div>
     <div class="btnrow" id="presets"></div>
-    <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (Solid = active fresh longs; Empty Outline = closed fresh longs; Striped = excess unwinding &gt; today's longs). <b>Bottom bar</b> = Shorts (Solid = active fresh shorts; Empty Outline = closed fresh shorts; Striped = excess covering &gt; today's shorts). <b>Color = Market Sentiment</b>: Green = Bullish (CE Long / PE Short), Red = Bearish (CE Short / PE Long).</div>
-  </div>
+    <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (<b>Solid Green</b> = active fresh longs; <b>Empty Green Outline</b> = closed fresh longs; <b>Striped Red</b> = net unwinding exceeding today's fresh longs). <b>Bottom bar</b> = Shorts (<b>Solid Red</b> = active fresh shorts; <b>Empty Red Outline</b> = closed fresh shorts; <b>Striped Green</b> = net covering exceeding today's fresh shorts). Left = CALL • Right = PUT.</div>
 
 
   <div id="trendPane">
@@ -457,21 +456,20 @@ function drawBars(isReplay){
     });
   });
 
-  // Sticky Top Headers
+  /  // Sticky Top Headers
   const hL=el('text',{x:M.l,y:19,fill:'var(--text)','font-size':13.5,'font-weight':600});
   hL.textContent='◀ CALL MF (₹ Cr)  [Top: Longs (Green)  |  Bottom: Shorts (Red)]'; topSvg.appendChild(hL);
   const hR=el('text',{x:W-M.r,y:19,'text-anchor':'end',fill:'var(--text)','font-size':13.5,'font-weight':600});
-  hR.textContent='[Top: Longs (Red)  |  Bottom: Shorts (Green)]  PUT MF (₹ Cr) ▶'; topSvg.appendChild(hR);
+  hR.textContent='[Top: Longs (Green)  |  Bottom: Shorts (Red)]  PUT MF (₹ Cr) ▶'; topSvg.appendChild(hR);
 
-
-    // isPut = false (CE): Longs = Green (bullish), Shorts = Red (bearish)
-  // isPut = true  (PE): Longs = Red (bearish),   Shorts = Green (bullish)
-  function sideDualTyped(ym, st, xf, isPut){
+  // Both CE and PE: +ve values (Longs) = Green, -ve values (Shorts) = Red
+  function sideDualTyped(ym, st, xf){
     const left = xf(1) < xf(0);
-    const LONG_COL   = isPut ? RED : GRN;
-    const LONG_HATCH = isPut ? 'url(#hatchR)' : 'url(#hatchG)';
-    const SHRT_COL   = isPut ? GRN : RED;
-    const SHRT_HATCH = isPut ? 'url(#hatchG)' : 'url(#hatchR)';
+    const LONG_COL   = GRN;
+    const LONG_HATCH = 'url(#hatchG)';
+    const SHRT_COL   = RED;
+    const SHRT_HATCH = 'url(#hatchR)';
+
 
     const drawRect = (m0, m1, yTop, h, attrs) => {
       if(m1 - m0 < 0.001) return;
@@ -565,8 +563,9 @@ function drawBars(isReplay){
     const ivPe = d.ivPe ? d.ivPe[iEnd][s] : null;
 
     vals.push({strike:strikes[s], ceStats, peStats, ivCe, ivPe, ym});
-    sideDualTyped(ym, ceStats, xLft, false);
-    sideDualTyped(ym, peStats, xRgt, true);
+    sideDualTyped(ym, ceStats, xLft);
+    sideDualTyped(ym, peStats, xRgt);
+
   }
 
 
@@ -578,10 +577,9 @@ function drawBars(isReplay){
   const longPE = vals.reduce((a,v)=>a+v.peStats.longNet, 0);
   const shrtPE = vals.reduce((a,v)=>a+v.peStats.shortNet, 0);
 
-      // Sticky Net MF summary cards inside topSvg
-  const netBox=(x,label,netVal,longVal,shrtVal,isPut)=>{
-    const bullish = isPut ? (netVal <= 0) : (netVal >= 0);
-    const col = bullish ? GRN : RED;
+     // Sticky Net MF summary cards inside topSvg
+  const netBox=(x,label,netVal,longVal,shrtVal)=>{
+    const col = netVal >= 0 ? GRN : RED;
     topSvg.appendChild(el('rect',{x,y:26,width:255,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
     const t1=el('text',{x:x+12,y:42,fill:'var(--muted)','font-size':11});
     t1.textContent=label; topSvg.appendChild(t1);
@@ -592,8 +590,9 @@ function drawBars(isReplay){
     t3.textContent=`Long Net: ${longVal>=0?'+':''}${longVal.toFixed(1)}  |  Short Net: ${shrtVal>=0?'-':''}${Math.abs(shrtVal).toFixed(1)}`;
     topSvg.appendChild(t3);
   };
-  netBox(M.l+4,'NET CALL MF',netCE,longCE,shrtCE,false);
-  netBox(W-M.r-259,'NET PUT MF',netPE,longPE,shrtPE,true);
+  netBox(M.l+4,'NET CALL MF',netCE,longCE,shrtCE);
+  netBox(W-M.r-259,'NET PUT MF',netPE,longPE,shrtPE);
+
 
   const spot=d.spot[iEnd];
   let spotRatio = 0.5;
@@ -613,12 +612,12 @@ function drawBars(isReplay){
     lt.textContent=(activeMarket==='sensex'?'SENSEX ':'NIFTY ')+spot; plot.appendChild(lt);
   }
 
-  const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
-  const fmtSideTip=(sideName, st, iv, isPut)=>{
+    const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
+  const fmtSideTip=(sideName, st, iv)=>{
     const ivStr = (iv!==null && !isNaN(iv)) ? ` <span style="color:var(--muted)">| ΔIV: ${iv>=0?'+':''}${iv.toFixed(2)}</span>` : '';
-    const longCol = isPut ? (st.longNet>=0?RED:GRN) : (st.longNet>=0?GRN:RED);
-    const shrtCol = isPut ? (st.shortNet>=0?GRN:RED) : (st.shortNet>=0?RED:GRN);
-    const netCol  = isPut ? (st.net<=0?GRN:RED) : (st.net>=0?GRN:RED);
+    const longCol = st.longNet>=0?GRN:RED;
+    const shrtCol = st.shortNet>=0?RED:GRN;
+    const netCol  = st.net>=0?GRN:RED;
     const longLabel = st.longNet >= 0
       ? `▲ Long Bar: +${st.longNet.toFixed(2)} active <span style="color:var(--muted)">(Fresh Long: +${st.fl.toFixed(2)} − Unwind: ${st.lu.toFixed(2)})</span>`
       : `▲ Long Bar: −${Math.abs(st.longNet).toFixed(2)} excess unwind <span style="color:var(--muted)">(Fresh Long: +${st.fl.toFixed(2)} − Unwind: ${st.lu.toFixed(2)})</span>`;
@@ -634,9 +633,10 @@ function drawBars(isReplay){
     hz.addEventListener('mousemove',ev=>{
       const r=wrap.getBoundingClientRect();
       tip.innerHTML=`<div class="tt-strike">Strike ${v.strike} <span style="font-weight:400;font-size:12px;color:var(--muted)">(${fmtT(d.times[iStart])} → ${fmtT(d.times[iEnd])})</span></div>`
-        + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe, false)
-        + fmtSideTip('PUT (PE)', v.peStats, v.ivPe, true);
+        + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe)
+        + fmtSideTip('PUT (PE)', v.peStats, v.ivPe);
       tip.style.display='block';
+
       let tx=ev.clientX-r.left+14;
       if(tx+370>r.width)tx-=390;
       let ty=ev.clientY-r.top+wrap.scrollTop-10;
