@@ -116,14 +116,13 @@
       </svg>
       <div id="tooltip"></div>
     </div>
-    <div class="legend">
-      <span class="it"><span class="sw" style="background:var(--green)"></span>Positive MF (net buying)</span>
-      <span class="it"><span class="sw" style="background:var(--red)"></span>Negative MF (net selling)</span>
-      <span class="it"><svg width="22" height="14" viewBox="0 0 22 14"><line x1="1" y1="7" x2="16" y2="7" stroke="var(--green)" stroke-width="2"/><circle cx="17" cy="7" r="4.5" fill="var(--green)"/></svg>Earlier +ve extreme (wick)</span>
-      <span class="it"><svg width="22" height="14" viewBox="0 0 22 14"><line x1="1" y1="7" x2="16" y2="7" stroke="var(--red)" stroke-width="2"/><circle cx="17" cy="7" r="4.5" fill="var(--red)"/></svg>Earlier −ve extreme (wick)</span>
-      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,#888,#888 3px,#555 3px,#555 6px)"></span>Added in window</span>
-      <span class="it"><span class="sw" style="border:2px solid #999; background:transparent"></span>Reduced in window</span>
-      <span class="it" style="color:var(--muted)">Left = CALL &nbsp;•&nbsp; Right = PUT &nbsp;•&nbsp; strikes in the middle</span>
+        <div class="legend">
+      <span class="it"><span class="sw" style="background:var(--green)"></span>+MF Fresh Longs</span>
+      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>+MF Short Covering (closure)</span>
+      <span class="it"><span class="sw" style="background:var(--red)"></span>−MF Fresh Shorts</span>
+      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--red),var(--red) 3.5px,var(--red-dim) 3.5px,var(--red-dim) 7px);border:1px solid var(--red)"></span>−MF Long Unwinding (closure)</span>
+      <span class="it"><svg width="16" height="16" viewBox="0 0 16 16"><line x1="8" y1="1" x2="8" y2="15" stroke="#fff" stroke-width="2"/><polygon points="8,4 12,8 8,12 4,8" fill="#fff"/></svg>Net MF</span>
+      <span class="it" style="color:var(--muted)">Top bar = +ve flow &nbsp;•&nbsp; Bottom bar = −ve flow &nbsp;•&nbsp; Left = CALL &nbsp;•&nbsp; Right = PUT</span>
     </div>
     <div class="sliderrow">
       <span class="tlabel" id="startLbl"></span>
@@ -134,7 +133,8 @@
       <span class="tlabel" id="endLbl" style="text-align:right"></span>
     </div>
     <div class="btnrow" id="presets"></div>
-    <div class="subnote">Strike ladder: Call MF grows leftward, Put MF rightward from the centre; bar length = size of flow. Green = MF positive (net buying), red = negative (net selling). Solid part = MF at window start (base, default 9:15) &nbsp;•&nbsp; hatched = added during the window &nbsp;•&nbsp; outlined = reduced during the window (if the flow flipped sign, the old flow shows as a full outline and the new one as hatch). Wick with bold dot = the window’s earlier +ve/−ve extreme. Move handles / presets to change the window; toggle off “Show Cumulative” for window-only flows.</div>
+    <div class="subnote">Dual-bar strike ladder: Each strike splits into a <b>Positive MF bar (top, green)</b> and a <b>Negative MF bar (bottom, red)</b>. <b>Solid fill</b> = fresh positions opened; <b>Hatched fill</b> = closure of existing opposite positions (Short Covering on green bar, Long Unwinding on red bar). White diamond marker = Net MF. Toggle off “Show Cumulative” to inspect fresh vs. closure flows strictly within the selected slider window.</div>
+
   </div>
 
   <div id="trendPane">
@@ -237,18 +237,69 @@ document.getElementById('replayBtn').onclick=()=>{
 function stopReplay(){if(replayTimer){clearInterval(replayTimer);replayTimer=null;}}
 
 /* ---------- chart geometry ---------- */
-const W=1400,H=560,M={t:44,r:24,b:74,l:74};
+/* ---------- chart geometry & split-flow engine ---------- */
+const W=1400,H=620,M={t:46,r:24,b:64,l:74};
 const PW=W-M.l-M.r, PH=H-M.t-M.b;
 const svgNS='http://www.w3.org/2000/svg';
 function el(n,at){const e=document.createElementNS(svgNS,n); for(const k in at)e.setAttribute(k,at[k]); return e;}
 
+function decomposeStrikeSide(m, s, idxStart, idxEnd, isCum){
+  const bIdx = baseIdx();
+  let runningNet = 0;
+  let posCover = 0, posFresh = 0, negUnwind = 0, negFresh = 0;
+
+  const startLoop = Math.min(bIdx, idxStart);
+  for(let t = startLoop; t <= idxEnd; t++){
+    const prevVal = (t === startLoop) ? 0 : (m[t-1][s] || 0);
+    const currVal = (m[t][s] || 0);
+    const step = currVal - prevVal;
+    const inActiveRange = isCum ? (t >= bIdx && t <= idxEnd) : (t > idxStart && t <= idxEnd);
+
+    if(step > 0.0001){
+      if(runningNet < -0.0001){
+        const cover = Math.min(step, Math.abs(runningNet));
+        const fresh = step - cover;
+        if(inActiveRange){ posCover += cover; posFresh += fresh; }
+      }else{
+        if(inActiveRange) posFresh += step;
+      }
+      runningNet += step;
+    }else if(step < -0.0001){
+      const absSell = Math.abs(step);
+      if(runningNet > 0.0001){
+        const unwind = Math.min(absSell, runningNet);
+        const freshShort = absSell - unwind;
+        if(inActiveRange){ negUnwind += unwind; negFresh += freshShort; }
+      }else{
+        if(inActiveRange) negFresh += absSell;
+      }
+      runningNet += step;
+    }
+  }
+
+  const netVal = isCum ? (m[idxEnd][s] || 0) : ((m[idxEnd][s] || 0) - (m[idxStart][s] || 0));
+  return {
+    posCover,
+    posFresh,
+    posTotal: posCover + posFresh,
+    negUnwind,
+    negFresh,
+    negTotal: negUnwind + negFresh,
+    net: netVal
+  };
+}
+
 let yMaxGlobal=1;
 function computeYMax(){
   const d=E(); let m=1;
-  for(let t=0;t<d.times.length;t++)for(let s=0;s<d.strikes.length;s++){
-    m=Math.max(m,Math.abs(d.ce[t][s]),Math.abs(d.pe[t][s]));
+  const bIdx=baseIdx(), lastIdx=d.times.length-1;
+  for(let s=0;s<d.strikes.length;s++){
+    const ceFull = decomposeStrikeSide(d.ce, s, bIdx, lastIdx, true);
+    const peFull = decomposeStrikeSide(d.pe, s, bIdx, lastIdx, true);
+    m = Math.max(m, ceFull.posTotal, ceFull.negTotal, Math.abs(ceFull.net),
+                    peFull.posTotal, peFull.negTotal, Math.abs(peFull.net));
   }
-  yMaxGlobal=m*1.08;
+  yMaxGlobal=m*1.12;
 }
 function niceTicks(max){
   const raw=max/4, p=Math.pow(10,Math.floor(Math.log10(raw))), r=raw/p;
@@ -258,24 +309,36 @@ function niceTicks(max){
 }
 
 /* ---------- draw ---------- */
-function draw(){initSliders(); syncSliders(); computeYMax(); drawBars();
+function draw(){
+  document.getElementById('chart').setAttribute('viewBox', `0 0 ${W} ${H}`);
+  initSliders(); syncSliders(); computeYMax(); drawBars();
   document.querySelectorAll('.btn').forEach(x=>x.classList.remove('active'));
-  document.querySelectorAll('.btn')[PRESETS.length-1].classList.add('active');}
+  document.querySelectorAll('.btn')[PRESETS.length-1].classList.add('active');
+}
 function drawBars(isReplay){
   const d=E(), plot=document.getElementById('plot');
   plot.innerHTML='';
   const strikes=d.strikes, ns=strikes.length;
-  const yMax=yMaxGlobal;
-  /* ---- vertical strike ladder: Call MF grows LEFT, Put MF grows RIGHT ---- */
-  const CW=104, cxm=W/2;                       // center column for strike labels
-  const spanX=cxm-CW/2-M.l;                    // usable width per side
-  const px=v=>v/yMax*spanX;                    // magnitude -> pixels
+  let yMax=yMaxGlobal;
+  if(!cumMode){
+    let wm=1;
+    for(let s=0;s<ns;s++){
+      const c=decomposeStrikeSide(d.ce,s,iStart,iEnd,false);
+      const p=decomposeStrikeSide(d.pe,s,iStart,iEnd,false);
+      wm=Math.max(wm,c.posTotal,c.negTotal,p.posTotal,p.negTotal);
+    }
+    yMax=wm*1.14;
+  }
+
+  const CW=106, cxm=W/2;
+  const spanX=cxm-CW/2-M.l;
+  const px=v=>v/yMax*spanX;
   const xLft=v=>cxm-CW/2-px(v), xRgt=v=>cxm+CW/2+px(v);
-  const rowH=PH/ns, rowY=i=>M.t+rowH*i+rowH/2; // row 0 = highest strike
-  const bh=Math.min(rowH*0.44,20);
+  const rowH=PH/ns, rowY=i=>M.t+rowH*i+rowH/2;
+  const subBh=Math.min(Math.max(rowH*0.28, 7), 13);
+  const gap=2.5;
   const GRN='var(--green)', RED='var(--red)';
 
-  // grid & magnitude ticks (both sides)
   niceTicks(yMax).filter(v=>v>=0).forEach(v=>{
     if(v>yMax)return;
     [[xLft(v)],[xRgt(v)]].forEach(([gx])=>{
@@ -284,86 +347,107 @@ function drawBars(isReplay){
       t.textContent=v; plot.appendChild(t);
     });
   });
-  // side headers
-  const hL=el('text',{x:M.l,y:M.t-12,fill:'var(--text)','font-size':14,'font-weight':600});
-  hL.textContent='◀ CALL MF (₹ Cr)'; plot.appendChild(hL);
-  const hR=el('text',{x:W-M.r,y:M.t-12,'text-anchor':'end',fill:'var(--text)','font-size':14,'font-weight':600});
-  hR.textContent='PUT MF (₹ Cr) ▶'; plot.appendChild(hR);
 
-  function extremes(m,s){
-    let hi=-Infinity, lo=Infinity;
-    for(let t=iStart;t<=iEnd;t++){
-      const v=cumMode? m[t][s] : m[t][s]-m[iStart][s];
-      if(v>hi)hi=v; if(v<lo)lo=v;
-    }
-    return [hi,lo];
-  }
-  // one side: bar from center outward, colored by sign; green wick = max +ve reached, red wick = max -ve reached
-  // solid = base (window start) • hatched = added in window • outlined = reduced in window
-  function side(ym,v0,cur,hi,lo,xf){
-    const aCur=Math.abs(cur), a0=Math.abs(v0);
-    const col=v=>v>=0?GRN:RED, hat=v=>v>=0?'url(#hatchG)':'url(#hatchR)';
-    const rect=(m0,m1,attrs)=>{ if(m1-m0<0.001)return;
-      const xa=xf(m0),xb=xf(m1);
-      plot.appendChild(el('rect',Object.assign({x:Math.min(xa,xb),y:ym-bh/2,
-        width:Math.abs(xb-xa),height:bh,rx:2},attrs)));};
-    if(v0*cur>=0){                       // same direction (or one is zero)
-      const sgn=cur!==0?cur:v0;
-      rect(0,Math.min(a0,aCur),{fill:col(sgn)});                    // base
-      if(aCur>a0+0.001) rect(a0,aCur,{fill:hat(sgn)});              // added
-      else if(a0>aCur+0.001) rect(aCur,a0,{fill:'none',stroke:col(sgn),'stroke-width':2}); // reduced
-    }else{                               // flow flipped sign during window
-      if(aCur>0.001) rect(0,aCur,{fill:hat(cur)});                  // new opposite flow (added)
-      if(a0>0.001) rect(0,a0,{fill:'none',stroke:col(v0),'stroke-width':2}); // old flow, fully reduced
-    }
-    const wick=(mag,from,color,dy)=>{
-      plot.appendChild(el('line',{x1:xf(from),x2:xf(mag),y1:ym+dy,y2:ym+dy,stroke:color,'stroke-width':2}));
-      plot.appendChild(el('circle',{cx:xf(mag),cy:ym+dy,r:4.5,fill:color,stroke:'#0d0e11','stroke-width':1.2}));
+  const hL=el('text',{x:M.l,y:M.t-14,fill:'var(--text)','font-size':14,'font-weight':600});
+  hL.textContent='◀ CALL MF (₹ Cr)  [Top: +Buying  |  Bottom: −Selling]'; plot.appendChild(hL);
+  const hR=el('text',{x:W-M.r,y:M.t-14,'text-anchor':'end',fill:'var(--text)','font-size':14,'font-weight':600});
+  hR.textContent='[Top: +Buying  |  Bottom: −Selling]  PUT MF (₹ Cr) ▶'; plot.appendChild(hR);
+
+  function sideSplit(ym, stats, xf){
+    const left = xf(1) < xf(0);
+    const drawSeg = (m0, m1, yTop, h, attrs) => {
+      if(m1 - m0 < 0.001) return;
+      const xa = xf(m0), xb = xf(m1);
+      plot.appendChild(el('rect', Object.assign({
+        x: Math.min(xa, xb), y: yTop,
+        width: Math.abs(xb - xa), height: h, rx: 2
+      }, attrs)));
     };
-    if(hi>0.001&&hi>cur+0.001)  wick(hi, cur>0?aCur:0, GRN, -bh/4);       // earlier +ve extreme
-    if(lo<-0.001&&lo<cur-0.001) wick(Math.abs(lo), cur<0?aCur:0, RED, bh/4); // earlier -ve extreme
-    // value label beyond the furthest element on this side
-    const ext=Math.max(aCur, hi>0.001?hi:0, lo<-0.001?Math.abs(lo):0);
-    if(ext>0.001){
-      const left=xf(1)<xf(0);
-      const t=el('text',{x:xf(ext)+(left?-10:10),y:ym+4,'text-anchor':left?'end':'start',
-        fill:cur>=0?GRN:RED,'font-size':12,'font-weight':700});
-      t.textContent=(cur>0?'+':'')+cur.toFixed(1);
-      plot.appendChild(t);
+
+    const yPosTop = ym - gap/2 - subBh;
+    const yNegTop = ym + gap/2;
+
+    if(stats.posTotal > 0.001){
+      drawSeg(0, stats.posCover, yPosTop, subBh, {fill:'url(#hatchG)', stroke:GRN, 'stroke-width':0.8});
+      drawSeg(stats.posCover, stats.posTotal, yPosTop, subBh, {fill:GRN});
+      const tp = el('text',{
+        x: xf(stats.posTotal) + (left ? -7 : 7),
+        y: yPosTop + subBh - 1.5,
+        'text-anchor': left ? 'end' : 'start',
+        fill: GRN, 'font-size': 11, 'font-weight': 700
+      });
+      tp.textContent = '+' + stats.posTotal.toFixed(1);
+      plot.appendChild(tp);
+    }
+
+    if(stats.negTotal > 0.001){
+      drawSeg(0, stats.negUnwind, yNegTop, subBh, {fill:'url(#hatchR)', stroke:RED, 'stroke-width':0.8});
+      drawSeg(stats.negUnwind, stats.negTotal, yNegTop, subBh, {fill:RED});
+      const tn = el('text',{
+        x: xf(stats.negTotal) + (left ? -7 : 7),
+        y: yNegTop + subBh - 1.5,
+        'text-anchor': left ? 'end' : 'start',
+        fill: RED, 'font-size': 11, 'font-weight': 700
+      });
+      tn.textContent = '-' + stats.negTotal.toFixed(1);
+      plot.appendChild(tn);
+    }
+
+    if(stats.posTotal > 0.001 && stats.negTotal > 0.001){
+      const netMag = Math.abs(stats.net);
+      const nx = xf(netMag);
+      const ncol = stats.net >= 0 ? GRN : RED;
+      plot.appendChild(el('line',{
+        x1: nx, x2: nx, y1: yPosTop - 2, y2: yNegTop + subBh + 2,
+        stroke: '#ffffff', 'stroke-width': 1.8
+      }));
+      plot.appendChild(el('polygon',{
+        points: `${nx},${ym-4.5} ${nx+4.5},${ym} ${nx},${ym+4.5} ${nx-4.5},${ym}`,
+        fill: ncol, stroke: '#ffffff', 'stroke-width': 1.2
+      }));
     }
   }
 
   const vals=[];
   for(let i=0;i<ns;i++){
     const s=i, ym=rowY(i);
-    // row separator + strike label in center
     if(i>0)plot.appendChild(el('line',{x1:M.l,x2:W-M.r,y1:ym-rowH/2,y2:ym-rowH/2,stroke:'var(--grid)','stroke-width':0.6,opacity:0.5}));
-    const lbl=el('text',{x:cxm,y:ym+5,'text-anchor':'middle',fill:'var(--text)','font-size':14.5,'font-weight':600});
+    const lbl=el('text',{x:cxm,y:ym+5,'text-anchor':'middle',fill:'var(--text)','font-size':14,'font-weight':700});
     lbl.textContent=strikes[s]; plot.appendChild(lbl);
-    const ce1=cumMode?d.ce[iEnd][s]:d.ce[iEnd][s]-d.ce[iStart][s];
-    const pe1=cumMode?d.pe[iEnd][s]:d.pe[iEnd][s]-d.pe[iStart][s];
-    const ce0=cumMode?d.ce[iStart][s]:0, pe0=cumMode?d.pe[iStart][s]:0;
-    const [ceHi,ceLo]=extremes(d.ce,s), [peHi,peLo]=extremes(d.pe,s);
-    vals.push({strike:strikes[s],ce0,ce1,pe0,pe1,ceHi,ceLo,peHi,peLo,ym});
-    side(ym,ce0,ce1,ceHi,ceLo,xLft);   // calls left
-    side(ym,pe0,pe1,peHi,peLo,xRgt);   // puts right
+
+    const ceStats = decomposeStrikeSide(d.ce, s, iStart, iEnd, cumMode);
+    const peStats = decomposeStrikeSide(d.pe, s, iStart, iEnd, cumMode);
+    const ivCe = d.ivCe ? d.ivCe[iEnd][s] : null;
+    const ivPe = d.ivPe ? d.ivPe[iEnd][s] : null;
+
+    vals.push({strike:strikes[s], ceStats, peStats, ivCe, ivPe, ym});
+    sideSplit(ym, ceStats, xLft);
+    sideSplit(ym, peStats, xRgt);
   }
 
-  // net CALL / PUT MF summary boxes
-  const netCE=vals.reduce((a,v)=>a+v.ce1,0), netPE=vals.reduce((a,v)=>a+v.pe1,0);
-  const netBox=(x,label,val)=>{
-    const col=val>=0?GRN:RED;
-    plot.appendChild(el('rect',{x,y:M.t+6,width:190,height:40,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
-    const t1=el('text',{x:x+12,y:M.t+23,fill:'var(--muted)','font-size':11.5});
-    t1.textContent=label; plot.appendChild(t1);
-    const t2=el('text',{x:x+12,y:M.t+40,fill:col,'font-size':16,'font-weight':700});
-    t2.textContent=(val>0?'+':'')+val.toFixed(1)+' ₹Cr '+(val>=0?'▲ buying':'▼ selling');
-    plot.appendChild(t2);
-  };
-  netBox(M.l+4,'NET CALL MF',netCE);
-  netBox(W-M.r-194,'NET PUT MF',netPE);
+  const netCE = vals.reduce((a,v)=>a+v.ceStats.net, 0);
+  const posCE = vals.reduce((a,v)=>a+v.ceStats.posTotal, 0);
+  const negCE = vals.reduce((a,v)=>a+v.ceStats.negTotal, 0);
 
-  // spot line (horizontal, interpolated between strike rows)
+  const netPE = vals.reduce((a,v)=>a+v.peStats.net, 0);
+  const posPE = vals.reduce((a,v)=>a+v.peStats.posTotal, 0);
+  const negPE = vals.reduce((a,v)=>a+v.peStats.negTotal, 0);
+
+  const netBox=(x,label,netVal,posVal,negVal)=>{
+    const col=netVal>=0?GRN:RED;
+    plot.appendChild(el('rect',{x,y:M.t+6,width:225,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
+    const t1=el('text',{x:x+12,y:M.t+22,fill:'var(--muted)','font-size':11});
+    t1.textContent=label; plot.appendChild(t1);
+    const t2=el('text',{x:x+12,y:M.t+39,fill:col,'font-size':15.5,'font-weight':700});
+    t2.textContent=(netVal>0?'+':'')+netVal.toFixed(1)+' ₹Cr '+(netVal>=0?'▲ net buy':'▼ net sell');
+    plot.appendChild(t2);
+    const t3=el('text',{x:x+12,y:M.t+53,fill:'var(--muted)','font-size':11});
+    t3.textContent=`+Buy: ${posVal.toFixed(1)}  |  −Sell: ${negVal.toFixed(1)}`;
+    plot.appendChild(t3);
+  };
+  netBox(M.l+4,'NET CALL MF',netCE,posCE,negCE);
+  netBox(W-M.r-229,'NET PUT MF',netPE,posPE,negPE);
+
   const spot=d.spot[iEnd];
   if(spot){
     let sy=null;
@@ -377,32 +461,34 @@ function drawBars(isReplay){
     plot.appendChild(el('line',{x1:M.l,x2:W-M.r,y1:sy,y2:sy,stroke:'#d9dce1','stroke-width':1.4,'stroke-dasharray':'5 5'}));
     plot.appendChild(el('rect',{x:cxm-75,y:sy-12,width:150,height:24,rx:6,fill:'#0d0e11',stroke:'#3a3f48'}));
     const lt=el('text',{x:cxm,y:sy+5,'text-anchor':'middle',fill:'#fff','font-size':14,'font-weight':600});
-    lt.textContent='NIFTY '+spot; plot.appendChild(lt);
+    lt.textContent=(activeMarket==='sensex'?'SENSEX ':'NIFTY ')+spot; plot.appendChild(lt);
   }
 
-  // hover zones (one per strike row)
   const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
   const sCol=v=>v>=0?GRN:RED;
+  const fmtSideTip=(sideName, st, iv)=>{
+    const ivStr = (iv!==null && !isNaN(iv)) ? ` <span style="color:var(--muted)">| ΔIV: ${iv>=0?'+':''}${iv.toFixed(2)}</span>` : '';
+    return `<div style="margin-top:5px;font-weight:700;color:${sCol(st.net)}">${sideName} Net: ${st.net>=0?'+':''}${st.net.toFixed(2)} Cr${ivStr}</div>`
+      + `<div style="color:${GRN};padding-left:8px;">▲ +MF Total: +${st.posTotal.toFixed(2)} <span style="color:var(--muted)">(Fresh Long: +${st.posFresh.toFixed(2)} | Short Cover: +${st.posCover.toFixed(2)})</span></div>`
+      + `<div style="color:${RED};padding-left:8px;">▼ −MF Total: −${st.negTotal.toFixed(2)} <span style="color:var(--muted)">(Fresh Short: −${st.negFresh.toFixed(2)} | Long Unwind: −${st.negUnwind.toFixed(2)})</span></div>`;
+  };
   vals.forEach(v=>{
     const hz=el('rect',{x:M.l,y:v.ym-rowH/2,width:W-M.l-M.r,height:rowH,fill:'transparent'});
     hz.addEventListener('mousemove',ev=>{
       const r=wrap.getBoundingClientRect();
-      const chCE=(v.ce1-v.ce0).toFixed(2), chPE=(v.pe1-v.pe0).toFixed(2);
-      tip.innerHTML=`<div class="tt-strike">${v.strike}</div>`
-        +`<div style="color:${sCol(v.ce1)}">CALL: ${v.ce1.toFixed(2)} <span style="color:var(--muted)">(${chCE>=0?'+':''}${chCE} in window) ${v.ce1>=0?'buying':'selling'}</span></div>`
-        +`<div style="color:var(--muted)">&nbsp;&nbsp;Hi ${v.ceHi.toFixed(2)} / Lo ${v.ceLo.toFixed(2)}</div>`
-        +`<div style="color:${sCol(v.pe1)}">PUT: ${v.pe1.toFixed(2)} <span style="color:var(--muted)">(${chPE>=0?'+':''}${chPE} in window) ${v.pe1>=0?'buying':'selling'}</span></div>`
-        +`<div style="color:var(--muted)">&nbsp;&nbsp;Hi ${v.peHi.toFixed(2)} / Lo ${v.peLo.toFixed(2)}</div>`
-        +`<div style="color:var(--muted)">${fmtT(d.times[iStart])} → ${fmtT(d.times[iEnd])}</div>`;
+      tip.innerHTML=`<div class="tt-strike">Strike ${v.strike} <span style="font-weight:400;font-size:12px;color:var(--muted)">(${fmtT(d.times[iStart])} → ${fmtT(d.times[iEnd])})</span></div>`
+        + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe)
+        + fmtSideTip('PUT (PE)', v.peStats, v.ivPe);
       tip.style.display='block';
       let tx=ev.clientX-r.left+14, ty=ev.clientY-r.top-10;
-      if(tx+220>r.width)tx-=240;
+      if(tx+340>r.width)tx-=360;
       tip.style.left=tx+'px'; tip.style.top=ty+'px';
     });
     hz.addEventListener('mouseleave',()=>tip.style.display='none');
     plot.appendChild(hz);
   });
 }
+
 
 /* ---------- trend tab ---------- */
 function drawTrend(){
@@ -458,14 +544,19 @@ function transformBP(rows){
     const strikes=[...new Set(g.map(r=>+r.strike))].sort((a,b)=>a-b);
     const iT=new Map(times.map((t,i)=>[t,i])), iS=new Map(strikes.map((s,i)=>[s,i]));
     const mk=()=>times.map(()=>strikes.map(()=>null));
-    const ce=mk(), pe=mk(), spot=times.map(()=>null);
-    g.forEach(r=>{const t=iT.get(tKey(r._ts)), s=iS.get(+r.strike);
-      ce[t][s]=+r.big_mf_cumsum_ce||0; pe[t][s]=+r.big_mf_cumsum_pe||0;
-      if(r.underlying!=null && spot[t]==null) spot[t]=Math.round(r.underlying*10)/10;});
-    for(let s=0;s<strikes.length;s++){let lc=0,lp=0;
-      for(let t=0;t<times.length;t++){
-        if(ce[t][s]==null)ce[t][s]=lc; else lc=ce[t][s];
-        if(pe[t][s]==null)pe[t][s]=lp; else lp=pe[t][s];}}
+    const ce=mk(), pe=mk(), ivCe=mk(), ivPe=mk(), spot=times.map(()=>null);
+      g.forEach(r=>{const t=iT.get(tKey(r._ts)), s=iS.get(+r.strike);
+        ce[t][s]=+r.big_mf_cumsum_ce||0; pe[t][s]=+r.big_mf_cumsum_pe||0;
+        ivCe[t][s]=r.IV_ch_ce!=null ? +r.IV_ch_ce : null;
+        ivPe[t][s]=r.IV_ch_pe!=null ? +r.IV_ch_pe : null;
+        if(r.underlying!=null && spot[t]==null) spot[t]=Math.round(r.underlying*10)/10;});
+      for(let s=0;s<strikes.length;s++){let lc=0,lp=0,lic=null,lip=null;
+        for(let t=0;t<times.length;t++){
+          if(ce[t][s]==null)ce[t][s]=lc; else lc=ce[t][s];
+          if(pe[t][s]==null)pe[t][s]=lp; else lp=pe[t][s];
+          if(ivCe[t][s]==null)ivCe[t][s]=lic; else lic=ivCe[t][s];
+          if(ivPe[t][s]==null)ivPe[t][s]=lip; else lip=ivPe[t][s];}}
+
     let ls=null;
     for(let t=0;t<times.length;t++){if(spot[t]!=null)ls=spot[t]; else spot[t]=ls;}
     for(let t=times.length-1;t>=0;t--){if(spot[t]!=null)ls=spot[t]; else spot[t]=ls;}
@@ -479,7 +570,8 @@ function transformBP(rows){
       strikes.forEach((s,i)=>{const d=Math.abs(s-sp); if(d<best){best=d;atm=i;}});
       lo=Math.max(0,atm-4); hi=Math.min(strikes.length,atm+5);}
     expiries[key]={strikes:strikes.slice(lo,hi), times,
-      ce:ce.map(r=>r.slice(lo,hi)), pe:pe.map(r=>r.slice(lo,hi)), spot};
+      ce:ce.map(r=>r.slice(lo,hi)), pe:pe.map(r=>r.slice(lo,hi)),
+      ivCe:ivCe.map(r=>r.slice(lo,hi)), ivPe:ivPe.map(r=>r.slice(lo,hi)), spot};
   });
   return {date:dateLbl, expiries};
 }
