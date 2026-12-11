@@ -138,7 +138,8 @@
       <span class="tlabel" id="endLbl" style="text-align:right"></span>
     </div>
     <div class="btnrow" id="presets"></div>
-    <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (<b>Solid Green</b> = active fresh longs; <b>Empty Green Outline</b> = closed fresh longs; <b>Striped Red</b> = net unwinding exceeding today's fresh longs). <b>Bottom bar</b> = Shorts (<b>Solid Red</b> = active fresh shorts; <b>Empty Red Outline</b> = closed fresh shorts; <b>Striped Green</b> = net covering exceeding today's fresh shorts). Left = CALL • Right = PUT.</div>
+  <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (Solid = active fresh longs; Empty Outline = closed fresh longs; Striped = excess unwinding &gt; today's longs). <b>Bottom bar</b> = Shorts (Solid = active fresh shorts; Empty Outline = closed fresh shorts; Striped = excess covering &gt; today's shorts). <b>Color = Market Sentiment</b>: Green = Bullish (CE Long / PE Short), Red = Bearish (CE Short / PE Long).</div>
+
 
   </div>
 
@@ -375,8 +376,15 @@ function drawBars(isReplay){
   const hR=el('text',{x:W-M.r,y:M.t-14,'text-anchor':'end',fill:'var(--text)','font-size':14,'font-weight':600});
   hR.textContent='[Top: Longs  |  Bottom: Shorts]  PUT MF (₹ Cr) ▶'; plot.appendChild(hR);
 
-  function sideDualTyped(ym, st, xf){
+    // isPut = false (CE): Longs = Green (bullish), Shorts = Red (bearish)
+  // isPut = true  (PE): Longs = Red (bearish),   Shorts = Green (bullish)
+  function sideDualTyped(ym, st, xf, isPut){
     const left = xf(1) < xf(0);
+    const LONG_COL   = isPut ? RED : GRN;
+    const LONG_HATCH = isPut ? 'url(#hatchR)' : 'url(#hatchG)';
+    const SHRT_COL   = isPut ? GRN : RED;
+    const SHRT_HATCH = isPut ? 'url(#hatchG)' : 'url(#hatchR)';
+
     const drawRect = (m0, m1, yTop, h, attrs) => {
       if(m1 - m0 < 0.001) return;
       const xa = xf(m0), xb = xf(m1);
@@ -392,30 +400,30 @@ function drawBars(isReplay){
     if(st.fl > 0.001 || st.lu > 0.001){
       if(st.longNet >= -0.001){
         const activeLong = Math.max(0, st.longNet);
-        drawRect(0, activeLong, yLongTop, subBh, {fill:GRN});
+        drawRect(0, activeLong, yLongTop, subBh, {fill:LONG_COL});
         if(st.fl > activeLong + 0.001){
-          drawRect(activeLong, st.fl, yLongTop, subBh, {fill:'none', stroke:GRN, 'stroke-width':1.6});
+          drawRect(activeLong, st.fl, yLongTop, subBh, {fill:'none', stroke:LONG_COL, 'stroke-width':1.6});
         }
         const tp = el('text',{
           x: xf(st.fl) + (left ? -7 : 7),
           y: yLongTop + subBh - 1.5,
           'text-anchor': left ? 'end' : 'start',
-          fill: GRN, 'font-size': 11, 'font-weight': 700
+          fill: LONG_COL, 'font-size': 11, 'font-weight': 700
         });
         tp.textContent = '+' + activeLong.toFixed(1);
         plot.appendChild(tp);
       }else{
         const excessUnwind = Math.abs(st.longNet);
         if(st.fl > 0.001){
-          drawRect(0, st.fl, yLongTop, subBh, {fill:'none', stroke:GRN, 'stroke-width':1.5, opacity:0.8});
+          drawRect(0, st.fl, yLongTop, subBh, {fill:'none', stroke:LONG_COL, 'stroke-width':1.5, opacity:0.8});
         }
-        drawRect(0, excessUnwind, yLongTop, subBh, {fill:'url(#hatchR)', stroke:RED, 'stroke-width':0.9});
+        drawRect(0, excessUnwind, yLongTop, subBh, {fill:SHRT_HATCH, stroke:SHRT_COL, 'stroke-width':0.9});
         const ext = Math.max(st.fl, excessUnwind);
         const tp = el('text',{
           x: xf(ext) + (left ? -7 : 7),
           y: yLongTop + subBh - 1.5,
           'text-anchor': left ? 'end' : 'start',
-          fill: RED, 'font-size': 11, 'font-weight': 700
+          fill: SHRT_COL, 'font-size': 11, 'font-weight': 700
         });
         tp.textContent = '-' + excessUnwind.toFixed(1);
         plot.appendChild(tp);
@@ -425,30 +433,30 @@ function drawBars(isReplay){
     if(st.fs > 0.001 || st.sc > 0.001){
       if(st.shortNet >= -0.001){
         const activeShort = Math.max(0, st.shortNet);
-        drawRect(0, activeShort, yShortTop, subBh, {fill:RED});
+        drawRect(0, activeShort, yShortTop, subBh, {fill:SHRT_COL});
         if(st.fs > activeShort + 0.001){
-          drawRect(activeShort, st.fs, yShortTop, subBh, {fill:'none', stroke:RED, 'stroke-width':1.6});
+          drawRect(activeShort, st.fs, yShortTop, subBh, {fill:'none', stroke:SHRT_COL, 'stroke-width':1.6});
         }
         const tn = el('text',{
           x: xf(st.fs) + (left ? -7 : 7),
           y: yShortTop + subBh - 1.5,
           'text-anchor': left ? 'end' : 'start',
-          fill: RED, 'font-size': 11, 'font-weight': 700
+          fill: SHRT_COL, 'font-size': 11, 'font-weight': 700
         });
         tn.textContent = '-' + activeShort.toFixed(1);
         plot.appendChild(tn);
       }else{
         const excessCover = Math.abs(st.shortNet);
         if(st.fs > 0.001){
-          drawRect(0, st.fs, yShortTop, subBh, {fill:'none', stroke:RED, 'stroke-width':1.5, opacity:0.8});
+          drawRect(0, st.fs, yShortTop, subBh, {fill:'none', stroke:SHRT_COL, 'stroke-width':1.5, opacity:0.8});
         }
-        drawRect(0, excessCover, yShortTop, subBh, {fill:'url(#hatchG)', stroke:GRN, 'stroke-width':0.9});
+        drawRect(0, excessCover, yShortTop, subBh, {fill:LONG_HATCH, stroke:LONG_COL, 'stroke-width':0.9});
         const ext = Math.max(st.fs, excessCover);
         const tn = el('text',{
           x: xf(ext) + (left ? -7 : 7),
           y: yShortTop + subBh - 1.5,
           'text-anchor': left ? 'end' : 'start',
-          fill: GRN, 'font-size': 11, 'font-weight': 700
+          fill: LONG_COL, 'font-size': 11, 'font-weight': 700
         });
         tn.textContent = '+' + excessCover.toFixed(1);
         plot.appendChild(tn);
@@ -469,9 +477,10 @@ function drawBars(isReplay){
     const ivPe = d.ivPe ? d.ivPe[iEnd][s] : null;
 
     vals.push({strike:strikes[s], ceStats, peStats, ivCe, ivPe, ym});
-    sideDualTyped(ym, ceStats, xLft);
-    sideDualTyped(ym, peStats, xRgt);
+    sideDualTyped(ym, ceStats, xLft, false);
+    sideDualTyped(ym, peStats, xRgt, true);
   }
+
 
   const netCE  = vals.reduce((a,v)=>a+v.ceStats.net, 0);
   const longCE = vals.reduce((a,v)=>a+v.ceStats.longNet, 0);
@@ -481,8 +490,9 @@ function drawBars(isReplay){
   const longPE = vals.reduce((a,v)=>a+v.peStats.longNet, 0);
   const shrtPE = vals.reduce((a,v)=>a+v.peStats.shortNet, 0);
 
-  const netBox=(x,label,netVal,longVal,shrtVal)=>{
-    const col=netVal>=0?GRN:RED;
+    const netBox=(x,label,netVal,longVal,shrtVal,isPut)=>{
+    const bullish = isPut ? (netVal <= 0) : (netVal >= 0);
+    const col = bullish ? GRN : RED;
     plot.appendChild(el('rect',{x,y:M.t+6,width:245,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
     const t1=el('text',{x:x+12,y:M.t+22,fill:'var(--muted)','font-size':11});
     t1.textContent=label; plot.appendChild(t1);
@@ -493,8 +503,9 @@ function drawBars(isReplay){
     t3.textContent=`Long Net: ${longVal>=0?'+':''}${longVal.toFixed(1)}  |  Short Net: ${shrtVal>=0?'-':''}${Math.abs(shrtVal).toFixed(1)}`;
     plot.appendChild(t3);
   };
-  netBox(M.l+4,'NET CALL MF',netCE,longCE,shrtCE);
-  netBox(W-M.r-249,'NET PUT MF',netPE,longPE,shrtPE);
+  netBox(M.l+4,'NET CALL MF',netCE,longCE,shrtCE,false);
+  netBox(W-M.r-249,'NET PUT MF',netPE,longPE,shrtPE,true);
+
 
     const spot=d.spot[iEnd];
   let spotRatio = 0.5;
@@ -514,27 +525,29 @@ function drawBars(isReplay){
     lt.textContent=(activeMarket==='sensex'?'SENSEX ':'NIFTY ')+spot; plot.appendChild(lt);
   }
 
-  const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
-  const sCol=v=>v>=0?GRN:RED;
-  const fmtSideTip=(sideName, st, iv)=>{
+    const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
+  const fmtSideTip=(sideName, st, iv, isPut)=>{
     const ivStr = (iv!==null && !isNaN(iv)) ? ` <span style="color:var(--muted)">| ΔIV: ${iv>=0?'+':''}${iv.toFixed(2)}</span>` : '';
+    const longCol = isPut ? (st.longNet>=0?RED:GRN) : (st.longNet>=0?GRN:RED);
+    const shrtCol = isPut ? (st.shortNet>=0?GRN:RED) : (st.shortNet>=0?RED:GRN);
+    const netCol  = isPut ? (st.net<=0?GRN:RED) : (st.net>=0?GRN:RED);
     const longLabel = st.longNet >= 0
       ? `▲ Long Bar: +${st.longNet.toFixed(2)} active <span style="color:var(--muted)">(Fresh Long: +${st.fl.toFixed(2)} − Unwind: ${st.lu.toFixed(2)})</span>`
       : `▲ Long Bar: −${Math.abs(st.longNet).toFixed(2)} excess unwind <span style="color:var(--muted)">(Fresh Long: +${st.fl.toFixed(2)} − Unwind: ${st.lu.toFixed(2)})</span>`;
     const shrtLabel = st.shortNet >= 0
       ? `▼ Short Bar: −${st.shortNet.toFixed(2)} active <span style="color:var(--muted)">(Fresh Short: −${st.fs.toFixed(2)} − Cover: ${st.sc.toFixed(2)})</span>`
       : `▼ Short Bar: +${Math.abs(st.shortNet).toFixed(2)} excess cover <span style="color:var(--muted)">(Fresh Short: −${st.fs.toFixed(2)} − Cover: ${st.sc.toFixed(2)})</span>`;
-    return `<div style="margin-top:5px;font-weight:700;color:${sCol(st.net)}">${sideName} Net: ${st.net>=0?'+':''}${st.net.toFixed(2)} Cr${ivStr}</div>`
-      + `<div style="color:${st.longNet>=0?GRN:RED};padding-left:8px;">${longLabel}</div>`
-      + `<div style="color:${st.shortNet>=0?GRN:RED};padding-left:8px;">${shrtLabel}</div>`;
+    return `<div style="margin-top:5px;font-weight:700;color:${netCol}">${sideName} Net: ${st.net>=0?'+':''}${st.net.toFixed(2)} Cr${ivStr}</div>`
+      + `<div style="color:${longCol};padding-left:8px;">${longLabel}</div>`
+      + `<div style="color:${shrtCol};padding-left:8px;">${shrtLabel}</div>`;
   };
   vals.forEach(v=>{
     const hz=el('rect',{x:M.l,y:v.ym-rowH/2,width:W-M.l-M.r,height:rowH,fill:'transparent'});
     hz.addEventListener('mousemove',ev=>{
       const r=wrap.getBoundingClientRect();
       tip.innerHTML=`<div class="tt-strike">Strike ${v.strike} <span style="font-weight:400;font-size:12px;color:var(--muted)">(${fmtT(d.times[iStart])} → ${fmtT(d.times[iEnd])})</span></div>`
-        + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe)
-        + fmtSideTip('PUT (PE)', v.peStats, v.ivPe);
+        + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe, false)
+        + fmtSideTip('PUT (PE)', v.peStats, v.ivPe, true);
       tip.style.display='block';
       let tx=ev.clientX-r.left+14, ty=ev.clientY-r.top+wrap.scrollTop-10;
       if(tx+360>r.width)tx-=380;
@@ -543,6 +556,7 @@ function drawBars(isReplay){
     hz.addEventListener('mouseleave',()=>tip.style.display='none');
     plot.appendChild(hz);
   });
+
 
   if(!isReplay){
     requestAnimationFrame(()=>{
