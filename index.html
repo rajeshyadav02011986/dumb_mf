@@ -296,8 +296,12 @@ function computeYMax(){
   for(let s=0;s<d.strikes.length;s++){
     const ceFull = decomposeStrikeSide(d.ce, s, bIdx, lastIdx, true);
     const peFull = decomposeStrikeSide(d.pe, s, bIdx, lastIdx, true);
-    m = Math.max(m, ceFull.posTotal, ceFull.negTotal, Math.abs(ceFull.net),
-                    peFull.posTotal, peFull.negTotal, Math.abs(peFull.net));
+    const ceLongBar  = ceFull.posFresh + ceFull.negUnwind;
+    const ceShortBar = ceFull.negFresh + ceFull.posCover;
+    const peLongBar  = peFull.posFresh + peFull.negUnwind;
+    const peShortBar = peFull.negFresh + peFull.posCover;
+    m = Math.max(m, ceLongBar, ceShortBar, Math.abs(ceFull.net),
+                    peLongBar, peShortBar, Math.abs(peFull.net));
   }
   yMaxGlobal=m*1.12;
 }
@@ -325,7 +329,9 @@ function drawBars(isReplay){
     for(let s=0;s<ns;s++){
       const c=decomposeStrikeSide(d.ce,s,iStart,iEnd,false);
       const p=decomposeStrikeSide(d.pe,s,iStart,iEnd,false);
-      wm=Math.max(wm,c.posTotal,c.negTotal,p.posTotal,p.negTotal);
+      wm=Math.max(wm,
+        c.posFresh + c.negUnwind, c.negFresh + c.posCover,
+        p.posFresh + p.negUnwind, p.negFresh + p.posCover);
     }
     yMax=wm*1.14;
   }
@@ -349,10 +355,12 @@ function drawBars(isReplay){
   });
 
   const hL=el('text',{x:M.l,y:M.t-14,fill:'var(--text)','font-size':14,'font-weight':600});
-  hL.textContent='◀ CALL MF (₹ Cr)  [Top: +Buying  |  Bottom: −Selling]'; plot.appendChild(hL);
+  hL.textContent='◀ CALL MF (₹ Cr)  [Top: Longs (+Fresh/−Unwind)  |  Bottom: Shorts (−Fresh/+Cover)]'; plot.appendChild(hL);
   const hR=el('text',{x:W-M.r,y:M.t-14,'text-anchor':'end',fill:'var(--text)','font-size':14,'font-weight':600});
-  hR.textContent='[Top: +Buying  |  Bottom: −Selling]  PUT MF (₹ Cr) ▶'; plot.appendChild(hR);
+  hR.textContent='[Top: Longs (+Fresh/−Unwind)  |  Bottom: Shorts (−Fresh/+Cover)]  PUT MF (₹ Cr) ▶'; plot.appendChild(hR);
 
+  // Top Bar (Green) = Fresh Longs (solid) + Long Unwinding (hatched)
+  // Bottom Bar (Red) = Fresh Shorts (solid) + Short Covering (hatched)
   function sideSplit(ym, stats, xf){
     const left = xf(1) < xf(0);
     const drawSeg = (m0, m1, yTop, h, attrs) => {
@@ -364,41 +372,47 @@ function drawBars(isReplay){
       }, attrs)));
     };
 
-    const yPosTop = ym - gap/2 - subBh;
-    const yNegTop = ym + gap/2;
+    const yLongTop  = ym - gap/2 - subBh;
+    const yShortTop = ym + gap/2;
 
-    if(stats.posTotal > 0.001){
-      drawSeg(0, stats.posCover, yPosTop, subBh, {fill:'url(#hatchG)', stroke:GRN, 'stroke-width':0.8});
-      drawSeg(stats.posCover, stats.posTotal, yPosTop, subBh, {fill:GRN});
+    const longBarTotal  = stats.posFresh + stats.negUnwind; // Fresh Longs + Long Unwinding
+    const shortBarTotal = stats.negFresh + stats.posCover;  // Fresh Shorts + Short Covering
+
+    // 1. Top Bar (Long Side): Solid Green = Fresh Longs (active), Hatched Green = Long Unwinding (closed)
+    if(longBarTotal > 0.001){
+      drawSeg(0, stats.posFresh, yLongTop, subBh, {fill:GRN});
+      drawSeg(stats.posFresh, longBarTotal, yLongTop, subBh, {fill:'url(#hatchG)', stroke:GRN, 'stroke-width':0.8});
       const tp = el('text',{
-        x: xf(stats.posTotal) + (left ? -7 : 7),
-        y: yPosTop + subBh - 1.5,
+        x: xf(longBarTotal) + (left ? -7 : 7),
+        y: yLongTop + subBh - 1.5,
         'text-anchor': left ? 'end' : 'start',
         fill: GRN, 'font-size': 11, 'font-weight': 700
       });
-      tp.textContent = '+' + stats.posTotal.toFixed(1);
+      tp.textContent = '+' + longBarTotal.toFixed(1);
       plot.appendChild(tp);
     }
 
-    if(stats.negTotal > 0.001){
-      drawSeg(0, stats.negUnwind, yNegTop, subBh, {fill:'url(#hatchR)', stroke:RED, 'stroke-width':0.8});
-      drawSeg(stats.negUnwind, stats.negTotal, yNegTop, subBh, {fill:RED});
+    // 2. Bottom Bar (Short Side): Solid Red = Fresh Shorts (active), Hatched Red = Short Covering (closed)
+    if(shortBarTotal > 0.001){
+      drawSeg(0, stats.negFresh, yShortTop, subBh, {fill:RED});
+      drawSeg(stats.negFresh, shortBarTotal, yShortTop, subBh, {fill:'url(#hatchR)', stroke:RED, 'stroke-width':0.8});
       const tn = el('text',{
-        x: xf(stats.negTotal) + (left ? -7 : 7),
-        y: yNegTop + subBh - 1.5,
+        x: xf(shortBarTotal) + (left ? -7 : 7),
+        y: yShortTop + subBh - 1.5,
         'text-anchor': left ? 'end' : 'start',
         fill: RED, 'font-size': 11, 'font-weight': 700
       });
-      tn.textContent = '-' + stats.negTotal.toFixed(1);
+      tn.textContent = '-' + shortBarTotal.toFixed(1);
       plot.appendChild(tn);
     }
 
-    if(stats.posTotal > 0.001 && stats.negTotal > 0.001){
+    // 3. Net MF vertical marker & diamond when both Long and Short bars exist
+    if(longBarTotal > 0.001 && shortBarTotal > 0.001){
       const netMag = Math.abs(stats.net);
       const nx = xf(netMag);
       const ncol = stats.net >= 0 ? GRN : RED;
       plot.appendChild(el('line',{
-        x1: nx, x2: nx, y1: yPosTop - 2, y2: yNegTop + subBh + 2,
+        x1: nx, x2: nx, y1: yLongTop - 2, y2: yShortTop + subBh + 2,
         stroke: '#ffffff', 'stroke-width': 1.8
       }));
       plot.appendChild(el('polygon',{
@@ -425,28 +439,28 @@ function drawBars(isReplay){
     sideSplit(ym, peStats, xRgt);
   }
 
-  const netCE = vals.reduce((a,v)=>a+v.ceStats.net, 0);
-  const posCE = vals.reduce((a,v)=>a+v.ceStats.posTotal, 0);
-  const negCE = vals.reduce((a,v)=>a+v.ceStats.negTotal, 0);
+  const netCE  = vals.reduce((a,v)=>a+v.ceStats.net, 0);
+  const longCE = vals.reduce((a,v)=>a+v.ceStats.posFresh+v.ceStats.negUnwind, 0);
+  const shrtCE = vals.reduce((a,v)=>a+v.ceStats.negFresh+v.ceStats.posCover, 0);
 
-  const netPE = vals.reduce((a,v)=>a+v.peStats.net, 0);
-  const posPE = vals.reduce((a,v)=>a+v.peStats.posTotal, 0);
-  const negPE = vals.reduce((a,v)=>a+v.peStats.negTotal, 0);
+  const netPE  = vals.reduce((a,v)=>a+v.peStats.net, 0);
+  const longPE = vals.reduce((a,v)=>a+v.peStats.posFresh+v.peStats.negUnwind, 0);
+  const shrtPE = vals.reduce((a,v)=>a+v.peStats.negFresh+v.peStats.posCover, 0);
 
-  const netBox=(x,label,netVal,posVal,negVal)=>{
+  const netBox=(x,label,netVal,longVal,shrtVal)=>{
     const col=netVal>=0?GRN:RED;
-    plot.appendChild(el('rect',{x,y:M.t+6,width:225,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
+    plot.appendChild(el('rect',{x,y:M.t+6,width:235,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
     const t1=el('text',{x:x+12,y:M.t+22,fill:'var(--muted)','font-size':11});
     t1.textContent=label; plot.appendChild(t1);
     const t2=el('text',{x:x+12,y:M.t+39,fill:col,'font-size':15.5,'font-weight':700});
     t2.textContent=(netVal>0?'+':'')+netVal.toFixed(1)+' ₹Cr '+(netVal>=0?'▲ net buy':'▼ net sell');
     plot.appendChild(t2);
     const t3=el('text',{x:x+12,y:M.t+53,fill:'var(--muted)','font-size':11});
-    t3.textContent=`+Buy: ${posVal.toFixed(1)}  |  −Sell: ${negVal.toFixed(1)}`;
+    t3.textContent=`Long Bar: ${longVal.toFixed(1)}  |  Short Bar: ${shrtVal.toFixed(1)}`;
     plot.appendChild(t3);
   };
-  netBox(M.l+4,'NET CALL MF',netCE,posCE,negCE);
-  netBox(W-M.r-229,'NET PUT MF',netPE,posPE,negPE);
+  netBox(M.l+4,'NET CALL MF',netCE,longCE,shrtCE);
+  netBox(W-M.r-239,'NET PUT MF',netPE,longPE,shrtPE);
 
   const spot=d.spot[iEnd];
   if(spot){
@@ -468,9 +482,11 @@ function drawBars(isReplay){
   const sCol=v=>v>=0?GRN:RED;
   const fmtSideTip=(sideName, st, iv)=>{
     const ivStr = (iv!==null && !isNaN(iv)) ? ` <span style="color:var(--muted)">| ΔIV: ${iv>=0?'+':''}${iv.toFixed(2)}</span>` : '';
+    const longTot = st.posFresh + st.negUnwind;
+    const shrtTot = st.negFresh + st.posCover;
     return `<div style="margin-top:5px;font-weight:700;color:${sCol(st.net)}">${sideName} Net: ${st.net>=0?'+':''}${st.net.toFixed(2)} Cr${ivStr}</div>`
-      + `<div style="color:${GRN};padding-left:8px;">▲ +MF Total: +${st.posTotal.toFixed(2)} <span style="color:var(--muted)">(Fresh Long: +${st.posFresh.toFixed(2)} | Short Cover: +${st.posCover.toFixed(2)})</span></div>`
-      + `<div style="color:${RED};padding-left:8px;">▼ −MF Total: −${st.negTotal.toFixed(2)} <span style="color:var(--muted)">(Fresh Short: −${st.negFresh.toFixed(2)} | Long Unwind: −${st.negUnwind.toFixed(2)})</span></div>`;
+      + `<div style="color:${GRN};padding-left:8px;">▲ Long Bar: +${longTot.toFixed(2)} <span style="color:var(--muted)">(Fresh Long: +${st.posFresh.toFixed(2)} | Long Unwind: −${st.negUnwind.toFixed(2)})</span></div>`
+      + `<div style="color:${RED};padding-left:8px;">▼ Short Bar: −${shrtTot.toFixed(2)} <span style="color:var(--muted)">(Fresh Short: −${st.negFresh.toFixed(2)} | Short Cover: +${st.posCover.toFixed(2)})</span></div>`;
   };
   vals.forEach(v=>{
     const hz=el('rect',{x:M.l,y:v.ym-rowH/2,width:W-M.l-M.r,height:rowH,fill:'transparent'});
