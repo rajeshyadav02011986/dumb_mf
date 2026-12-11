@@ -30,18 +30,24 @@
   .switch.on::after{left:22px;}
   .replay{background:transparent; border:none; color:var(--accent); font-size:15px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:6px;}
   .replay:hover{text-decoration:underline;}
-    #chartwrap{position:relative; max-height:600px; overflow-y:auto; overflow-x:hidden; border:1px solid #2a2e36; border-radius:8px; padding-right:4px;}
+     #chartwrap{position:relative; max-height:620px; overflow-y:auto; overflow-x:hidden; border:1px solid #2a2e36; border-radius:8px;}
   #chartwrap::-webkit-scrollbar{width:8px;}
   #chartwrap::-webkit-scrollbar-track{background:#16181d; border-radius:4px;}
   #chartwrap::-webkit-scrollbar-thumb{background:#3a3f48; border-radius:4px;}
   #chartwrap::-webkit-scrollbar-thumb:hover{background:#555c68;}
-
+  .sticky-top{position:sticky; top:0; z-index:6; background:var(--panel); border-bottom:1px solid #2a2e36;}
+  .sticky-bot{position:sticky; bottom:0; z-index:6; background:var(--panel); border-top:1px solid #2a2e36;}
+  .replay-bar{display:flex; align-items:center; gap:8px; background:#181a1f; border:1px solid #3a3f48; border-radius:8px; padding:4px 10px;}
+  .replay-speed{background:var(--panel); color:var(--text); border:1px solid #3a3f48; border-radius:6px; padding:3px 6px; font-size:12.5px; cursor:pointer;}
+  .replay-stop{background:transparent; border:none; color:var(--muted); font-size:13px; cursor:pointer; padding:2px 4px;}
+  .replay-stop:hover{color:var(--red);}
   svg{display:block; width:100%;}
-  .legend{display:flex; justify-content:center; gap:22px; flex-wrap:wrap; margin:4px 0 14px; font-size:14px; color:var(--text);}
+  .legend{display:flex; justify-content:center; gap:22px; flex-wrap:wrap; margin:8px 0 14px; font-size:14px; color:var(--text);}
   .legend .it{display:flex; align-items:center; gap:7px;}
   .sw{width:16px; height:16px; border-radius:4px; display:inline-block;}
   #tooltip{position:absolute; display:none; background:#0d0e11; border:1px solid #3a3f48; border-radius:8px;
-    padding:10px 12px; font-size:12.5px; pointer-events:none; z-index:10; min-width:200px; line-height:1.55;}
+    padding:10px 12px; font-size:12.5px; pointer-events:none; z-index:20; min-width:200px; line-height:1.55; box-shadow:0 6px 20px rgba(0,0,0,0.55);}
+
   #tooltip .tt-strike{font-weight:700; font-size:14px; margin-bottom:4px;}
   .sliderrow{display:flex; align-items:center; gap:14px; margin:10px 6px 16px;}
   .sliderrow .tlabel{font-size:15px; font-weight:600; white-space:nowrap; width:74px;}
@@ -97,17 +103,29 @@
     <button class="tab" id="tabEod">EOD Participants (PWOI / FII)</button>
   </div>
 
-  <div id="strikePane">
+    <div id="strikePane">
     <div class="hdr">
       <h1 id="title">Big Player MF</h1>
       <div class="pill-group" id="expPills"></div>
-      <button class="replay" id="replayBtn">Replay Change
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6"/><path d="M10 8.5v7l5.5-3.5L10 8.5z" fill="currentColor"/></svg>
-      </button>
+      <div class="replay-bar">
+        <button class="replay" id="replayBtn">
+          <span id="replayIcon">▶</span> <span id="replayLbl">Replay</span>
+        </button>
+        <button class="replay-stop" id="replayStopBtn" title="Stop &amp; reset replay" style="display:none;">■</button>
+        <select id="replaySpeed" class="replay-speed" title="Replay speed">
+          <option value="700">0.5x</option>
+          <option value="350" selected>1x</option>
+          <option value="160">2x</option>
+          <option value="70">4x</option>
+        </select>
+      </div>
       <div class="spacer"></div>
       <div class="toggle-wrap"><div class="switch on" id="cumToggle"></div><span>Show Cumulative</span></div>
     </div>
     <div id="chartwrap">
+      <div class="sticky-top">
+        <svg id="topSvg" viewBox="0 0 1400 86" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
       <svg id="chart" viewBox="0 0 1400 560" preserveAspectRatio="xMidYMid meet">
         <defs>
           <pattern id="hatchG" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)">
@@ -119,15 +137,18 @@
         </defs>
         <g id="plot"></g>
       </svg>
+      <div class="sticky-bot">
+        <svg id="botSvg" viewBox="0 0 1400 30" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
       <div id="tooltip"></div>
     </div>
-            <div class="legend">
-      <span class="it"><span class="sw" style="background:var(--green)"></span>Active Fresh Long</span>
-      <span class="it"><span class="sw" style="border:2px solid var(--green);background:transparent"></span>Closed Fresh Long</span>
-      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--red),var(--red) 3.5px,var(--red-dim) 3.5px,var(--red-dim) 7px);border:1px solid var(--red)"></span>Excess Long Unwinding (&gt; today's longs)</span>
-      <span class="it"><span class="sw" style="background:var(--red)"></span>Active Fresh Shorts</span>
-      <span class="it"><span class="sw" style="border:2px solid var(--red);background:transparent"></span>Closed Fresh Shorts</span>
-      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>Excess Short Covering (&gt; today's shorts)</span>
+    <div class="legend">
+      <span class="it"><span class="sw" style="background:var(--green)"></span>Bullish Active (CE Long / PE Short)</span>
+      <span class="it"><span class="sw" style="border:2px solid var(--green);background:transparent"></span>Bullish Closed</span>
+      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>Bullish Excess Closure</span>
+      <span class="it"><span class="sw" style="background:var(--red)"></span>Bearish Active (CE Short / PE Long)</span>
+      <span class="it"><span class="sw" style="border:2px solid var(--red);background:transparent"></span>Bearish Closed</span>
+      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--red),var(--red) 3.5px,var(--red-dim) 3.5px,var(--red-dim) 7px);border:1px solid var(--red)"></span>Bearish Excess Closure</span>
     </div>
     <div class="sliderrow">
       <span class="tlabel" id="startLbl"></span>
@@ -138,10 +159,9 @@
       <span class="tlabel" id="endLbl" style="text-align:right"></span>
     </div>
     <div class="btnrow" id="presets"></div>
-  <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (Solid = active fresh longs; Empty Outline = closed fresh longs; Striped = excess unwinding &gt; today's longs). <b>Bottom bar</b> = Shorts (Solid = active fresh shorts; Empty Outline = closed fresh shorts; Striped = excess covering &gt; today's shorts). <b>Color = Market Sentiment</b>: Green = Bullish (CE Long / PE Short), Red = Bearish (CE Short / PE Long).</div>
-
-
+    <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (Solid = active fresh longs; Empty Outline = closed fresh longs; Striped = excess unwinding &gt; today's longs). <b>Bottom bar</b> = Shorts (Solid = active fresh shorts; Empty Outline = closed fresh shorts; Striped = excess covering &gt; today's shorts). <b>Color = Market Sentiment</b>: Green = Bullish (CE Long / PE Short), Red = Bearish (CE Short / PE Long).</div>
   </div>
+
 
   <div id="trendPane">
     <div class="hdr"><h1 id="trendTitle">Index Money Flow Trend</h1></div>
@@ -231,19 +251,80 @@ function clearPreset(){document.querySelectorAll('.btn').forEach(x=>x.classList.
 const ct=document.getElementById('cumToggle');
 ct.onclick=()=>{cumMode=!cumMode; ct.classList.toggle('on',cumMode); drawBars();};
 
-/* ---------- replay ---------- */
+/* ---------- replay (play / pause / variable speed) ---------- */
+let replayPaused = false, replayCur = 0, replayTargetEnd = 0;
+function updateReplayUI(){
+  const icon = document.getElementById('replayIcon');
+  const lbl  = document.getElementById('replayLbl');
+  const stopB = document.getElementById('replayStopBtn');
+  if(replayTimer){
+    icon.textContent = '⏸';
+    lbl.textContent  = 'Pause';
+    stopB.style.display = 'inline-block';
+  }else if(replayPaused){
+    icon.textContent = '▶';
+    lbl.textContent  = 'Resume';
+    stopB.style.display = 'inline-block';
+  }else{
+    icon.textContent = '▶';
+    lbl.textContent  = 'Replay';
+    stopB.style.display = 'none';
+  }
+}
+function runReplayInterval(){
+  if(replayTimer) clearInterval(replayTimer);
+  const ms = +document.getElementById('replaySpeed').value || 350;
+  replayTimer = setInterval(()=>{
+    replayCur++;
+    if(replayCur > replayTargetEnd){
+      stopReplay(false);
+      return;
+    }
+    rE.value = replayCur;
+    syncSliders();
+    drawBars(true);
+  }, ms);
+  updateReplayUI();
+}
 document.getElementById('replayBtn').onclick=()=>{
-  if(replayTimer){stopReplay();return;}
-  const s=iStart,e=iEnd; let cur=s;
-  replayTimer=setInterval(()=>{
-    cur++; if(cur>e){stopReplay(); return;}
-    rE.value=cur; syncSliders(); drawBars(true);
-  },120);
+  if(replayTimer){
+    clearInterval(replayTimer);
+    replayTimer = null;
+    replayPaused = true;
+    updateReplayUI();
+    return;
+  }
+  if(!replayPaused){
+    replayCur = iStart;
+    replayTargetEnd = iEnd;
+    if(replayCur >= replayTargetEnd) return;
+    rE.value = replayCur;
+    syncSliders();
+    drawBars(true);
+  }
+  replayPaused = false;
+  runReplayInterval();
 };
-function stopReplay(){if(replayTimer){clearInterval(replayTimer);replayTimer=null;}}
+document.getElementById('replayStopBtn').onclick=()=>{
+  if(replayPaused || replayTimer){
+    rE.value = replayTargetEnd;
+    syncSliders();
+    stopReplay(false);
+    drawBars(true);
+  }
+};
+document.getElementById('replaySpeed').onchange=()=>{
+  if(replayTimer) runReplayInterval();
+};
+function stopReplay(){
+  if(replayTimer){ clearInterval(replayTimer); replayTimer=null; }
+  replayPaused = false;
+  updateReplayUI();
+}
 
 /* ---------- chart geometry & dual-bar typed MF engine ---------- */
-const W=1400,H=620,M={t:46,r:24,b:64,l:74};
+const W=1400,H=620,M={t:14,r:24,b:14,l:74};
+
 const PW=W-M.l-M.r, PH=H-M.t-M.b;
 const svgNS='http://www.w3.org/2000/svg';
 function el(n,at){const e=document.createElementNS(svgNS,n); for(const k in at)e.setAttribute(k,at[k]); return e;}
@@ -335,7 +416,9 @@ function draw(){
 }
 function drawBars(isReplay){
   const d=E(), plot=document.getElementById('plot');
-  plot.innerHTML='';
+  const topSvg=document.getElementById('topSvg'), botSvg=document.getElementById('botSvg');
+  plot.innerHTML=''; topSvg.innerHTML=''; botSvg.innerHTML='';
+
   const strikes=d.strikes, ns=strikes.length;
   const dynH = getChartH();
   const dynPH = dynH - M.t - M.b;
@@ -361,20 +444,25 @@ function drawBars(isReplay){
   const gap=3.5;
   const GRN='var(--green)', RED='var(--red)';
 
+  // Gridlines in main plot + always-visible sticky bottom X-axis scale
   niceTicks(yMax).filter(v=>v>=0).forEach(v=>{
     if(v>yMax)return;
     [[xLft(v)],[xRgt(v)]].forEach(([gx])=>{
-      plot.appendChild(el('line',{x1:gx,x2:gx,y1:M.t,y2:M.t+dynPH,stroke:'var(--grid)','stroke-width':v===0?1.6:1}));
-      const t=el('text',{x:gx,y:M.t+dynPH+18,'text-anchor':'middle',fill:'var(--muted)','font-size':12});
-      t.textContent=v; plot.appendChild(t);
+      const sw = v===0 ? 1.6 : 1;
+      plot.appendChild(el('line',{x1:gx,x2:gx,y1:0,y2:dynH,stroke:'var(--grid)','stroke-width':sw}));
+      topSvg.appendChild(el('line',{x1:gx,x2:gx,y1:26,y2:86,stroke:'var(--grid)','stroke-width':sw,opacity:0.45}));
+      botSvg.appendChild(el('line',{x1:gx,x2:gx,y1:0,y2:6,stroke:'var(--muted)','stroke-width':sw}));
+      const t=el('text',{x:gx,y:21,'text-anchor':'middle',fill:'var(--text)','font-size':12,'font-weight':v===0?700:500});
+      t.textContent=v; botSvg.appendChild(t);
     });
   });
 
+  // Sticky Top Headers
+  const hL=el('text',{x:M.l,y:19,fill:'var(--text)','font-size':13.5,'font-weight':600});
+  hL.textContent='◀ CALL MF (₹ Cr)  [Top: Longs (Green)  |  Bottom: Shorts (Red)]'; topSvg.appendChild(hL);
+  const hR=el('text',{x:W-M.r,y:19,'text-anchor':'end',fill:'var(--text)','font-size':13.5,'font-weight':600});
+  hR.textContent='[Top: Longs (Red)  |  Bottom: Shorts (Green)]  PUT MF (₹ Cr) ▶'; topSvg.appendChild(hR);
 
-  const hL=el('text',{x:M.l,y:M.t-14,fill:'var(--text)','font-size':14,'font-weight':600});
-  hL.textContent='◀ CALL MF (₹ Cr)  [Top: Longs  |  Bottom: Shorts]'; plot.appendChild(hL);
-  const hR=el('text',{x:W-M.r,y:M.t-14,'text-anchor':'end',fill:'var(--text)','font-size':14,'font-weight':600});
-  hR.textContent='[Top: Longs  |  Bottom: Shorts]  PUT MF (₹ Cr) ▶'; plot.appendChild(hR);
 
     // isPut = false (CE): Longs = Green (bullish), Shorts = Red (bearish)
   // isPut = true  (PE): Longs = Red (bearish),   Shorts = Green (bullish)
@@ -490,24 +578,24 @@ function drawBars(isReplay){
   const longPE = vals.reduce((a,v)=>a+v.peStats.longNet, 0);
   const shrtPE = vals.reduce((a,v)=>a+v.peStats.shortNet, 0);
 
-    const netBox=(x,label,netVal,longVal,shrtVal,isPut)=>{
+      // Sticky Net MF summary cards inside topSvg
+  const netBox=(x,label,netVal,longVal,shrtVal,isPut)=>{
     const bullish = isPut ? (netVal <= 0) : (netVal >= 0);
     const col = bullish ? GRN : RED;
-    plot.appendChild(el('rect',{x,y:M.t+6,width:245,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
-    const t1=el('text',{x:x+12,y:M.t+22,fill:'var(--muted)','font-size':11});
-    t1.textContent=label; plot.appendChild(t1);
-    const t2=el('text',{x:x+12,y:M.t+39,fill:col,'font-size':15.5,'font-weight':700});
+    topSvg.appendChild(el('rect',{x,y:26,width:255,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
+    const t1=el('text',{x:x+12,y:42,fill:'var(--muted)','font-size':11});
+    t1.textContent=label; topSvg.appendChild(t1);
+    const t2=el('text',{x:x+12,y:59,fill:col,'font-size':15.5,'font-weight':700});
     t2.textContent=(netVal>0?'+':'')+netVal.toFixed(1)+' ₹Cr '+(netVal>=0?'▲ net buy':'▼ net sell');
-    plot.appendChild(t2);
-    const t3=el('text',{x:x+12,y:M.t+53,fill:'var(--muted)','font-size':11});
+    topSvg.appendChild(t2);
+    const t3=el('text',{x:x+12,y:73,fill:'var(--muted)','font-size':11});
     t3.textContent=`Long Net: ${longVal>=0?'+':''}${longVal.toFixed(1)}  |  Short Net: ${shrtVal>=0?'-':''}${Math.abs(shrtVal).toFixed(1)}`;
-    plot.appendChild(t3);
+    topSvg.appendChild(t3);
   };
   netBox(M.l+4,'NET CALL MF',netCE,longCE,shrtCE,false);
-  netBox(W-M.r-249,'NET PUT MF',netPE,longPE,shrtPE,true);
+  netBox(W-M.r-259,'NET PUT MF',netPE,longPE,shrtPE,true);
 
-
-    const spot=d.spot[iEnd];
+  const spot=d.spot[iEnd];
   let spotRatio = 0.5;
   if(spot){
     let sy=null;
@@ -525,7 +613,7 @@ function drawBars(isReplay){
     lt.textContent=(activeMarket==='sensex'?'SENSEX ':'NIFTY ')+spot; plot.appendChild(lt);
   }
 
-    const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
+  const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
   const fmtSideTip=(sideName, st, iv, isPut)=>{
     const ivStr = (iv!==null && !isNaN(iv)) ? ` <span style="color:var(--muted)">| ΔIV: ${iv>=0?'+':''}${iv.toFixed(2)}</span>` : '';
     const longCol = isPut ? (st.longNet>=0?RED:GRN) : (st.longNet>=0?GRN:RED);
@@ -549,14 +637,17 @@ function drawBars(isReplay){
         + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe, false)
         + fmtSideTip('PUT (PE)', v.peStats, v.ivPe, true);
       tip.style.display='block';
-      let tx=ev.clientX-r.left+14, ty=ev.clientY-r.top+wrap.scrollTop-10;
-      if(tx+360>r.width)tx-=380;
+      let tx=ev.clientX-r.left+14;
+      if(tx+370>r.width)tx-=390;
+      let ty=ev.clientY-r.top+wrap.scrollTop-10;
+      const minTy = wrap.scrollTop + 92;
+      const maxTy = wrap.scrollTop + wrap.clientHeight - 165;
+      ty = Math.max(minTy, Math.min(maxTy, ty));
       tip.style.left=tx+'px'; tip.style.top=ty+'px';
     });
     hz.addEventListener('mouseleave',()=>tip.style.display='none');
     plot.appendChild(hz);
   });
-
 
   if(!isReplay){
     requestAnimationFrame(()=>{
@@ -564,6 +655,7 @@ function drawBars(isReplay){
     });
   }
 }
+
 
 
 
