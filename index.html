@@ -117,23 +117,23 @@
       <div id="tooltip"></div>
     </div>
         <div class="legend">
-      <span class="it"><span class="sw" style="background:var(--green)"></span>+MF Fresh Longs</span>
-      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>+MF Short Covering (closure)</span>
-      <span class="it"><span class="sw" style="background:var(--red)"></span>−MF Fresh Shorts</span>
-      <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--red),var(--red) 3.5px,var(--red-dim) 3.5px,var(--red-dim) 7px);border:1px solid var(--red)"></span>−MF Long Unwinding (closure)</span>
-      <span class="it"><svg width="16" height="16" viewBox="0 0 16 16"><line x1="8" y1="1" x2="8" y2="15" stroke="#fff" stroke-width="2"/><polygon points="8,4 12,8 8,12 4,8" fill="#fff"/></svg>Net MF</span>
-      <span class="it" style="color:var(--muted)">Top bar = +ve flow &nbsp;•&nbsp; Bottom bar = −ve flow &nbsp;•&nbsp; Left = CALL &nbsp;•&nbsp; Right = PUT</span>
-    </div>
-    <div class="sliderrow">
-      <span class="tlabel" id="startLbl"></span>
-      <div class="range-wrap">
-        <div class="track"></div><div class="fill" id="fill"></div>
-        <input type="range" id="rStart" min="0" step="1"><input type="range" id="rEnd" min="0" step="1">
-      </div>
-      <span class="tlabel" id="endLbl" style="text-align:right"></span>
-    </div>
-    <div class="btnrow" id="presets"></div>
-    <div class="subnote">Dual-bar strike ladder: Each strike splits into a <b>Positive MF bar (top, green)</b> and a <b>Negative MF bar (bottom, red)</b>. <b>Solid fill</b> = fresh positions opened; <b>Hatched fill</b> = closure of existing opposite positions (Short Covering on green bar, Long Unwinding on red bar). White diamond marker = Net MF. Toggle off “Show Cumulative” to inspect fresh vs. closure flows strictly within the selected slider window.</div>
+              <span class="it"><span class="sw" style="background:var(--green)"></span>+MF Fresh Longs</span>
+              <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>−MF Long Unwinding (closed longs)</span>
+              <span class="it"><span class="sw" style="background:var(--red)"></span>−MF Fresh Shorts</span>
+              <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--red),var(--red) 3.5px,var(--red-dim) 3.5px,var(--red-dim) 7px);border:1px solid var(--red)"></span>+MF Short Covering (closed shorts)</span>
+              <span class="it"><svg width="16" height="16" viewBox="0 0 16 16"><line x1="8" y1="1" x2="8" y2="15" stroke="#fff" stroke-width="2"/><polygon points="8,4 12,8 8,12 4,8" fill="#fff"/></svg>Net MF</span>
+              <span class="it" style="color:var(--muted)">Top bar = Long side (+Fresh / −Unwind) &nbsp;•&nbsp; Bottom bar = Short side (−Fresh / +Cover) &nbsp;•&nbsp; Left = CALL &nbsp;•&nbsp; Right = PUT</span>
+            </div>
+            <div class="sliderrow">
+              <span class="tlabel" id="startLbl"></span>
+              <div class="range-wrap">
+                <div class="track"></div><div class="fill" id="fill"></div>
+                <input type="range" id="rStart" min="0" step="1"><input type="range" id="rEnd" min="0" step="1">
+              </div>
+              <span class="tlabel" id="endLbl" style="text-align:right"></span>
+            </div>
+            <div class="btnrow" id="presets"></div>
+            <div class="subnote">Dual-bar strike ladder: <b>Top bar (Green)</b> clubs <b>+MF Fresh Longs (solid)</b> with <b>−MF Long Unwinding (hatched)</b>. <b>Bottom bar (Red)</b> clubs <b>−MF Fresh Shorts (solid)</b> with <b>+MF Short Covering (hatched)</b>. White diamond marker = Net MF.</div>
 
   </div>
 
