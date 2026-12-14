@@ -598,10 +598,11 @@ function drawBars(isReplay){
     const t1=el('text',{x:x+12,y:42,fill:'var(--muted)','font-size':11});
     t1.textContent=label; topSvg.appendChild(t1);
     const t2=el('text',{x:x+12,y:59,fill:col,'font-size':15.5,'font-weight':700});
-    t2.textContent=(netVal>0?'+':'')+netVal.toFixed(1)+' ₹Cr '+(netVal>=0?'▲ net buy':'▼ net sell');
+    t2.textContent=(netVal>0?'+':'')+netVal.toFixed(1)+' ₹Cr '+(netVal>=0?'▲ bullish':'▼ bearish');
     topSvg.appendChild(t2);
     const t3=el('text',{x:x+12,y:73,fill:'var(--muted)','font-size':11});
-    t3.textContent=`Long Net: ${longVal>=0?'+':''}${longVal.toFixed(1)}  |  Short Net: ${shrtVal>=0?'-':''}${Math.abs(shrtVal).toFixed(1)}`;
+    const shrtImpact = -shrtVal;
+    t3.textContent=`Long Net: ${longVal>=0?'+':''}${longVal.toFixed(1)}  |  Short Net: ${shrtImpact>=0?'+':'-'}${Math.abs(shrtImpact).toFixed(1)}`;
     topSvg.appendChild(t3);
   };
   const thTag = mfThreshold > 0 ? ` (|MF| > ${mfThreshold})` : ' (ALL)';
