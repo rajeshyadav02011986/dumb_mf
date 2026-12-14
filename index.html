@@ -39,6 +39,7 @@
   .sticky-bot{position:sticky; bottom:0; z-index:6; background:var(--panel); border-top:1px solid #2a2e36;}
   .replay-bar{display:flex; align-items:center; gap:8px; background:#181a1f; border:1px solid #3a3f48; border-radius:8px; padding:4px 10px;}
   .replay-speed{background:var(--panel); color:var(--text); border:1px solid #3a3f48; border-radius:6px; padding:3px 6px; font-size:12.5px; cursor:pointer;}
+  .thresh-input{background:var(--panel); color:var(--text); border:1px solid #3a3f48; border-radius:6px; padding:4px 6px; width:60px; text-align:center; font-size:13px;}
   .replay-stop{background:transparent; border:none; color:var(--muted); font-size:13px; cursor:pointer; padding:2px 4px;}
   .replay-stop:hover{color:var(--red);}
   svg{display:block; width:100%;}
@@ -119,6 +120,11 @@
         </select>
       </div>
       <div class="spacer"></div>
+      <div class="toggle-wrap" title="Filter per-candle |big_mf| above threshold (0 = all)">
+        <span>Min |MF| &gt;</span>
+        <input type="number" id="mfThresh" value="20" min="0" step="1" class="thresh-input">
+        <span>₹Cr</span>
+      </div>
       <div class="toggle-wrap"><div class="switch on" id="cumToggle"></div><span>Show Cumulative</span></div>
     </div>
     <div id="chartwrap">
@@ -183,6 +189,11 @@ try{ const s = localStorage.getItem('bpmf_v1'); if(s) DATA = JSON.parse(s); }cat
 let expKeys = Object.keys(DATA.expiries);
 let expKey = expKeys[0];
 let iStart = 0, iEnd = 0, cumMode = true, replayTimer = null;
+let mfThreshold = 20;
+try{
+  const savedTh = localStorage.getItem('bpmf_thresh');
+  if(savedTh !== null && !isNaN(+savedTh) && +savedTh >= 0) mfThreshold = +savedTh;
+}catch(e){}
 
 const E = () => DATA.expiries[expKey];
 const NT = () => E().times.length;
@@ -248,6 +259,19 @@ function clearPreset(){document.querySelectorAll('.btn').forEach(x=>x.classList.
 /* ---------- cumulative toggle ---------- */
 const ct=document.getElementById('cumToggle');
 ct.onclick=()=>{cumMode=!cumMode; ct.classList.toggle('on',cumMode); drawBars();};
+
+/* ---------- threshold filter ---------- */
+const thEl = document.getElementById('mfThresh');
+thEl.value = mfThreshold;
+const onThreshChange = () => {
+  const v = parseFloat(thEl.value);
+  mfThreshold = (!isNaN(v) && v >= 0) ? v : 0;
+  try{ localStorage.setItem('bpmf_thresh', String(mfThreshold)); }catch(e){}
+  computeYMax();
+  drawBars(true);
+};
+thEl.oninput = onThreshChange;
+thEl.onchange = () => { thEl.value = mfThreshold; onThreshChange(); };
 
 /* ---------- replay (play / pause / variable speed) ---------- */
 let replayPaused = false, replayCur = 0, replayTargetEnd = 0;
@@ -335,11 +359,16 @@ function getTypedStrikeStats(d, side, s, idxStart, idxEnd, isCum){
   let fl = 0, fs = 0, lu = 0, sc = 0;
 
   if(typed){
+    const th = mfThreshold;
     for(let t = tFrom; t <= idxEnd; t++){
-      fl += typed.fl[t][s] || 0;
-      fs += typed.fs[t][s] || 0;
-      lu += typed.lu[t][s] || 0;
-      sc += typed.sc[t][s] || 0;
+      const vFl = typed.fl[t][s] || 0;
+      const vFs = typed.fs[t][s] || 0;
+      const vLu = typed.lu[t][s] || 0;
+      const vSc = typed.sc[t][s] || 0;
+      if(vFl > th) fl += vFl;
+      if(vFs > th) fs += vFs;
+      if(vLu > th) lu += vLu;
+      if(vSc > th) sc += vSc;
     }
   }else{
     let runningNet = 0;
@@ -575,8 +604,9 @@ function drawBars(isReplay){
     t3.textContent=`Long Net: ${longVal>=0?'+':''}${longVal.toFixed(1)}  |  Short Net: ${shrtVal>=0?'-':''}${Math.abs(shrtVal).toFixed(1)}`;
     topSvg.appendChild(t3);
   };
-  netBox(M.l+4,'NET CALL MF',netCE,longCE,shrtCE);
-  netBox(W-M.r-259,'NET PUT MF',netPE,longPE,shrtPE);
+  const thTag = mfThreshold > 0 ? ` (|MF| > ${mfThreshold})` : ' (ALL)';
+  netBox(M.l+4,'NET CALL MF'+thTag,netCE,longCE,shrtCE);
+  netBox(W-M.r-259,'NET PUT MF'+thTag,netPE,longPE,shrtPE);
 
   const spot=d.spot[iEnd];
   let spotRatio = 0.5;
