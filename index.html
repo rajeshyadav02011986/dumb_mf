@@ -129,7 +129,7 @@
     </div>
     <div id="chartwrap">
       <div class="sticky-top">
-        <svg id="topSvg" viewBox="0 0 1400 86" preserveAspectRatio="xMidYMid meet"></svg>
+        <svg id="topSvg" viewBox="0 0 1400 100" preserveAspectRatio="xMidYMid meet"></svg>
       </div>
       <svg id="chart" viewBox="0 0 1400 560" preserveAspectRatio="xMidYMid meet">
         <defs>
@@ -465,7 +465,7 @@ function drawBars(isReplay){
       const col = v===0 ? '#4d5462' : (isCoarse ? '#383e4a' : '#242830');
       plot.appendChild(el('line',{x1:gx,x2:gx,y1:0,y2:dynH,stroke:col,'stroke-width':sw}));
       if(isCoarse){
-        topSvg.appendChild(el('line',{x1:gx,x2:gx,y1:26,y2:86,stroke:col,'stroke-width':sw,opacity:0.5}));
+        topSvg.appendChild(el('line',{x1:gx,x2:gx,y1:26,y2:100,stroke:col,'stroke-width':sw,opacity:0.5}));
         botSvg.appendChild(el('line',{x1:gx,x2:gx,y1:0,y2:6,stroke:'var(--muted)','stroke-width':sw}));
         const t=el('text',{x:gx,y:21,'text-anchor':'middle',fill:'var(--text)','font-size':12,'font-weight':v===0?700:600});
         t.textContent=v; botSvg.appendChild(t);
@@ -512,7 +512,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: LONG_COL, 'font-size': 11, 'font-weight': 700
         });
-        tp.textContent = 'L +' + activeLong.toFixed(1);
+        tp.textContent = '+' + activeLong.toFixed(1);
         plot.appendChild(tp);
       }else{
         const excessUnwind = Math.abs(st.longNet);
@@ -527,7 +527,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: SHRT_COL, 'font-size': 11, 'font-weight': 700
         });
-        tp.textContent = 'L -' + excessUnwind.toFixed(1);
+        tp.textContent = '-' + excessUnwind.toFixed(1);
         plot.appendChild(tp);
       }
     }
@@ -545,7 +545,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: SHRT_COL, 'font-size': 11, 'font-weight': 700
         });
-        tn.textContent = 'S -' + activeShort.toFixed(1);
+        tn.textContent = '-' + activeShort.toFixed(1);
         plot.appendChild(tn);
       }else{
         const excessCover = Math.abs(st.shortNet);
@@ -560,7 +560,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: LONG_COL, 'font-size': 11, 'font-weight': 700
         });
-        tn.textContent = 'S +' + excessCover.toFixed(1);
+        tn.textContent = '+' + excessCover.toFixed(1);
         plot.appendChild(tn);
       }
     }
@@ -572,6 +572,16 @@ function drawBars(isReplay){
     if(i>0)plot.appendChild(el('line',{x1:M.l,x2:W-M.r,y1:ym-rowH/2,y2:ym-rowH/2,stroke:'var(--grid)','stroke-width':0.6,opacity:0.5}));
     const lbl=el('text',{x:cxm,y:ym+5,'text-anchor':'middle',fill:'var(--text)','font-size':14,'font-weight':700});
     lbl.textContent=strikes[s]; plot.appendChild(lbl);
+
+    // Base-side lane indicators (+ for top Longs bar, − for bottom Shorts bar) on both CE & PE sides
+    const yLongBase = (ym - gap/2 - subBh) + subBh - 2;
+    const yShortBase = (ym + gap/2) + subBh - 2;
+    [xLft(0) + 9, xRgt(0) - 9].forEach(bx => {
+      const mPlus = el('text',{x:bx,y:yLongBase,'text-anchor':'middle',fill:GRN,'font-size':11.5,'font-weight':700,opacity:0.85});
+      mPlus.textContent = '+'; plot.appendChild(mPlus);
+      const mMinus = el('text',{x:bx,y:yShortBase,'text-anchor':'middle',fill:RED,'font-size':12.5,'font-weight':700,opacity:0.85});
+      mMinus.textContent = '−'; plot.appendChild(mMinus);
+    });
 
     const ceStats = getTypedStrikeStats(d, 'ce', s, iStart, iEnd, cumMode);
     const peStats = getTypedStrikeStats(d, 'pe', s, iStart, iEnd, cumMode);
@@ -591,10 +601,30 @@ function drawBars(isReplay){
   const longPE = vals.reduce((a,v)=>a+v.peStats.longNet, 0);
   const shrtPE = vals.reduce((a,v)=>a+v.peStats.shortNet, 0);
 
+  // IV change since morning (09:15) from expiry-level IV_vwap (fallback to avg strike IV_ch)
+  const bIdx = baseIdx();
+  const baseTimeLbl = d.times[bIdx] || '09:15';
+  const calcIvDelta = (vwapArr, strikeMat) => {
+    if(vwapArr && vwapArr[iEnd] != null && vwapArr[bIdx] != null){
+      return { delta: vwapArr[iEnd] - vwapArr[bIdx], from: vwapArr[bIdx], to: vwapArr[iEnd] };
+    }
+    if(strikeMat && strikeMat[iEnd] && strikeMat[bIdx]){
+      const avg = row => {
+        const valid = row.filter(v => v != null && !isNaN(v));
+        return valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null;
+      };
+      const cur = avg(strikeMat[iEnd]), base = avg(strikeMat[bIdx]);
+      if(cur != null && base != null) return { delta: cur - base, from: null, to: null };
+    }
+    return null;
+  };
+  const ivDeltaCE = calcIvDelta(d.ivVwapCe, d.ivCe);
+  const ivDeltaPE = calcIvDelta(d.ivVwapPe, d.ivPe);
+
   // Sticky Net MF summary cards inside topSvg
-  const netBox=(x,label,netVal,longVal,shrtVal)=>{
+  const netBox=(x,label,netVal,longVal,shrtVal,ivInfo)=>{
     const col = netVal >= 0 ? GRN : RED;
-    topSvg.appendChild(el('rect',{x,y:26,width:255,height:54,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
+    topSvg.appendChild(el('rect',{x,y:26,width:280,height:68,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
     const t1=el('text',{x:x+12,y:42,fill:'var(--muted)','font-size':11});
     t1.textContent=label; topSvg.appendChild(t1);
     const t2=el('text',{x:x+12,y:59,fill:col,'font-size':15.5,'font-weight':700});
@@ -604,10 +634,30 @@ function drawBars(isReplay){
     const shrtImpact = -shrtVal;
     t3.textContent=`Long Net: ${longVal>=0?'+':''}${longVal.toFixed(1)}  |  Short Net: ${shrtImpact>=0?'+':'-'}${Math.abs(shrtImpact).toFixed(1)}`;
     topSvg.appendChild(t3);
+    const t4=el('text',{x:x+12,y:88,fill:'var(--muted)','font-size':11});
+    const lblSpan=el('tspan',{fill:'var(--muted)'});
+    lblSpan.textContent=`ΔIV (${baseTimeLbl}): `;
+    t4.appendChild(lblSpan);
+    if(ivInfo){
+      const ivCol = ivInfo.delta > 0.005 ? GRN : (ivInfo.delta < -0.005 ? RED : 'var(--text)');
+      const dSpan=el('tspan',{fill:ivCol,'font-weight':700});
+      dSpan.textContent=(ivInfo.delta>=0?'+':'')+ivInfo.delta.toFixed(2);
+      t4.appendChild(dSpan);
+      if(ivInfo.from != null && ivInfo.to != null){
+        const rSpan=el('tspan',{fill:'var(--muted)'});
+        rSpan.textContent=` (${ivInfo.from.toFixed(2)} → ${ivInfo.to.toFixed(2)})`;
+        t4.appendChild(rSpan);
+      }
+    }else{
+      const naSpan=el('tspan',{fill:'var(--muted)'});
+      naSpan.textContent='—';
+      t4.appendChild(naSpan);
+    }
+    topSvg.appendChild(t4);
   };
   const thTag = mfThreshold > 0 ? ` (|MF| > ${mfThreshold})` : ' (ALL)';
-  netBox(M.l+4,'NET CALL MF'+thTag,netCE,longCE,shrtCE);
-  netBox(W-M.r-259,'NET PUT MF'+thTag,netPE,longPE,shrtPE);
+  netBox(M.l+4,'NET CALL MF'+thTag,netCE,longCE,shrtCE,ivDeltaCE);
+  netBox(W-M.r-284,'NET PUT MF'+thTag,netPE,longPE,shrtPE,ivDeltaPE);
 
   const spot=d.spot[iEnd];
   let spotRatio = 0.5;
@@ -654,7 +704,7 @@ function drawBars(isReplay){
       let tx=ev.clientX-r.left+14;
       if(tx+370>r.width)tx-=390;
       let ty=ev.clientY-r.top+wrap.scrollTop-10;
-      const minTy = wrap.scrollTop + 92;
+      const minTy = wrap.scrollTop + 106;
       const maxTy = wrap.scrollTop + wrap.clientHeight - 165;
       ty = Math.max(minTy, Math.min(maxTy, ty));
       tip.style.left=tx+'px'; tip.style.top=ty+'px';
@@ -726,6 +776,7 @@ function transformBP(rows){
     const mk=()=>times.map(()=>strikes.map(()=>null));
     const mk0=()=>times.map(()=>strikes.map(()=>0));
     const ce=mk(), pe=mk(), ivCe=mk(), ivPe=mk(), spot=times.map(()=>null);
+    const ivVwapCe=times.map(()=>null), ivVwapPe=times.map(()=>null);
     const ceFL=mk0(), ceFS=mk0(), ceLU=mk0(), ceSC=mk0();
     const peFL=mk0(), peFS=mk0(), peLU=mk0(), peSC=mk0();
 
@@ -744,6 +795,8 @@ function transformBP(rows){
       ce[t][s]=+r.big_mf_cumsum_ce||0; pe[t][s]=+r.big_mf_cumsum_pe||0;
       ivCe[t][s]=r.IV_ch_ce!=null ? +r.IV_ch_ce : null;
       ivPe[t][s]=r.IV_ch_pe!=null ? +r.IV_ch_pe : null;
+      if(r.IV_vwap_ce!=null && ivVwapCe[t]==null) ivVwapCe[t]=+r.IV_vwap_ce;
+      if(r.IV_vwap_pe!=null && ivVwapPe[t]==null) ivVwapPe[t]=+r.IV_vwap_pe;
       addTyped(t, s, r.big_mf_ce, r.mf_type_ce, ceFL, ceFS, ceLU, ceSC);
       addTyped(t, s, r.big_mf_pe, r.mf_type_pe, peFL, peFS, peLU, peSC);
       if(r.underlying!=null && spot[t]==null) spot[t]=Math.round(r.underlying*10)/10;
@@ -756,16 +809,24 @@ function transformBP(rows){
         if(ivCe[t][s]==null)ivCe[t][s]=lic; else lic=ivCe[t][s];
         if(ivPe[t][s]==null)ivPe[t][s]=lip; else lip=ivPe[t][s];}}
 
-    let ls=null;
-    for(let t=0;t<times.length;t++){if(spot[t]!=null)ls=spot[t]; else spot[t]=ls;}
-    for(let t=times.length-1;t>=0;t--){if(spot[t]!=null)ls=spot[t]; else spot[t]=ls;}
+    let ls=null, livc=null, livp=null;
+    for(let t=0;t<times.length;t++){
+      if(spot[t]!=null)ls=spot[t]; else spot[t]=ls;
+      if(ivVwapCe[t]!=null)livc=ivVwapCe[t]; else ivVwapCe[t]=livc;
+      if(ivVwapPe[t]!=null)livp=ivVwapPe[t]; else ivVwapPe[t]=livp;
+    }
+    for(let t=times.length-1;t>=0;t--){
+      if(spot[t]!=null)ls=spot[t]; else spot[t]=ls;
+      if(ivVwapCe[t]!=null)livc=ivVwapCe[t]; else ivVwapCe[t]=livc;
+      if(ivVwapPe[t]!=null)livp=ivVwapPe[t]; else ivVwapPe[t]=livp;
+    }
 
     // Keep full strike ladder so far-away OTM/ITM strikes can be scrolled
     expiries[key]={strikes, times,
       ce, pe,
       ceTyped:{fl:ceFL, fs:ceFS, lu:ceLU, sc:ceSC},
       peTyped:{fl:peFL, fs:peFS, lu:peLU, sc:peSC},
-      ivCe, ivPe, spot};
+      ivCe, ivPe, ivVwapCe, ivVwapPe, spot};
   });
 
   return {date:dateLbl, expiries};
