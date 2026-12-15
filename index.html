@@ -108,6 +108,8 @@
   .n50-cyan{background:rgba(77,159,255,.18); color:#6eb4ff;}
   .n50-neu{background:rgba(154,160,166,.16); color:#cbd5e1;}
   .n50-subtag{display:block; font-size:10.5px; color:var(--muted); margin-top:2px;}
+  .n50-th-eod{color:#facc15 !important; border-bottom:2px solid rgba(250,204,21,.65) !important;}
+  .n50-eod-tag{color:#facc15 !important; opacity:.9;}
   .n50-pos{color:var(--green);} .n50-neg{color:var(--red);} .n50-muted{color:var(--muted);}
   .top-mkt-row{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:14px;}
   .ad-badge{display:inline-flex; align-items:center; gap:10px; background:#15181e; border:1px solid #2a2e36; border-radius:9px; padding:7px 14px; font-size:13px;}
@@ -257,8 +259,23 @@
           <li><b>High Active Fresh % (≥ 50%) + strong ±Fresh Bias %:</b> New, still-open positions dominate — stronger directional push on the index.</li>
           <li><b>Low Active Fresh % (&lt; 30%):</b> Flow is mostly unwinding / short covering — weaker follow-through even if Net MF looks large.</li>
           <li><b>⇄ Hand-Change (Amber +ve / Violet −ve):</b> High-TV ownership churn with low OI change; tagged <b>Carry</b> (prior-day OI), <b>Fresh</b> (today's positions), or <b>Mixed</b>.</li>
-          <li><b>Nifty 50 Intraday &amp; A/D Ratio:</b> Top <b>A/D Ratio</b> = Advances ÷ Declines across Nifty 50 (&gt; 1.0 bullish breadth). <i>Cash State</i> = <code>Del % &gt; 5D Avg</code> + <code>N50 3m MF</code> sign.</li>
+          <li><b>Top Nifty 50 A/D Ratio:</b> Advances ÷ Declines across Nifty 50 (&gt; 1.0 bullish breadth).</li>
           <li><b>Nifty 50 Heatmap:</b> Tile area = FFMC index weight; toggle color/labels between <b>Index Contribution (pts)</b> and <b>Equity Money Flow (₹ Cr)</b>.</li>
+        </ul>
+      </div>
+      <div class="guide-sec" style="grid-column:1/-1; padding-top:8px; border-top:1px solid #242830;">
+        <h4>Nifty 50 Intraday 3-Segment Table — Parameter Guide (<span style="color:var(--text);">Normal Header = Intraday Live</span> &nbsp;|&nbsp; <span style="color:#facc15;">Yellow Header = EOD Data</span>)</h4>
+        <ul style="columns:2; column-gap:26px;">
+          <li><b>LTP / Ret %</b> <i>(Intraday)</i>: Live last traded price and % change from previous close.</li>
+          <li><b>Contrib (pts)</b> <i>(Intraday)</i>: Weighted Nifty 50 index points contributed by the stock (FFMC weight × price change).</li>
+          <li><b>Del %</b> <i>(Intraday when Live NSE MySQL loaded; <span style="color:#facc15;">Yellow</span> when EOD fallback)</i>: Delivery % of traded quantity (<code>ΔDel</code> shows change from prior snapshot).</li>
+          <li><b style="color:#facc15;">5D Del %</b> <i>(EOD)</i>: 5-day rolling average delivery % from NSE EQ Bhavcopy.</li>
+          <li><b>Fut COI/NT</b> <i>(Intraday)</i> + <span style="color:#facc15;">EOD ATS</span> <i>(EOD sub-tag)</i>: Live stock futures change in OI per trade; prior-day Average Trade Size % change.</li>
+          <li><b>Turn (Cr)</b> <i>(Intraday)</i>: Cumulative cash equity traded turnover (₹ Cr).</li>
+          <li><b>Fut MF (Cr)</b> <i>(Intraday)</i>: Cumulative signed stock futures MF (₹ Cr) + live buildup/unwinding signal.</li>
+          <li><b style="color:#facc15;">EOD Opt MF</b> <i>(EOD)</i>: Prior-session EOD Stock Options Big-Player Net MF (₹ Cr) &amp; dominant flow type.</li>
+          <li><b>N50 3m MF (Cr)</b> <i>(Intraday)</i>: Live 3-min cash equity VWAP Money Flow (₹ Cr) with Contrib/MF divergence tag.</li>
+          <li><b>Cash / Fut / Opt &amp; Regime</b>: <i>Cash</i> = <code>Del % &gt; 5D Del %</code> + <code>N50 3m MF</code> sign; <i>Fut</i> = live futures signal; <i>Opt</i> = EOD options MF sign → 10-Regime Matrix.</li>
         </ul>
       </div>
     </div>
@@ -1345,8 +1362,14 @@ function getN50Filtered(rows){
   const minT = parseFloat(n50State.minTurn || '0');
   return rows.filter(r=>{
     if(q && !r.sym.includes(q)) return false;
+    const cVal = r.contrib != null ? r.contrib : r.ret;
+    const mVal = r.eqMf;
     if(n50State.scope==='high_del' && !(r.delPct!=null && r.del5d!=null && r.delPct > r.del5d)) return false;
-    if(n50State.scope==='div' && !(r.div||'').includes('Div')) return false;
+    if(n50State.scope==='div' && !(cVal!=null && mVal!=null && ((cVal < 0 && mVal > 0) || (cVal > 0 && mVal < 0)))) return false;
+    if(n50State.scope==='div_bull' && !(cVal!=null && mVal!=null && cVal < 0 && mVal > 0)) return false;
+    if(n50State.scope==='div_bear' && !(cVal!=null && mVal!=null && cVal > 0 && mVal < 0)) return false;
+    if(n50State.scope==='align_neg' && !(cVal!=null && mVal!=null && cVal < 0 && mVal < 0)) return false;
+    if(n50State.scope==='align_pos' && !(cVal!=null && mVal!=null && cVal > 0 && mVal > 0)) return false;
     if(n50State.scope==='bull' && !([1,2,4,5,9].includes(r.rid) || r.regime==='Bullish (Opt Support)')) return false;
     if(n50State.scope==='bear' && !([6,7,8,10].includes(r.rid) || r.regime==='Bearish (Opt Resistance)')) return false;
     if(n50State.cash && r.cashSt !== n50State.cash) return false;
@@ -1375,7 +1398,12 @@ function renderN50(){
   const bearCnt = rows.filter(r=>[6,7,8,10].includes(r.rid) || r.regime==='Bearish (Opt Resistance)').length;
   const posMf = rows.filter(r=>r.eqMf!=null && r.eqMf>0).length;
   const negMf = rows.filter(r=>r.eqMf!=null && r.eqMf<0).length;
-  const divCnt = rows.filter(r=>(r.div||'').includes('Div')).length;
+  const cValOf = r => r.contrib != null ? r.contrib : r.ret;
+  const divBullCnt = rows.filter(r=>cValOf(r)!=null && r.eqMf!=null && cValOf(r) < 0 && r.eqMf > 0).length;
+  const divBearCnt = rows.filter(r=>cValOf(r)!=null && r.eqMf!=null && cValOf(r) > 0 && r.eqMf < 0).length;
+  const alignNegCnt = rows.filter(r=>cValOf(r)!=null && r.eqMf!=null && cValOf(r) < 0 && r.eqMf < 0).length;
+  const alignPosCnt = rows.filter(r=>cValOf(r)!=null && r.eqMf!=null && cValOf(r) > 0 && r.eqMf > 0).length;
+  const divCnt = divBullCnt + divBearCnt;
   const counts = {};
   rows.forEach(r=>{ counts[r.regime]=(counts[r.regime]||0)+1; });
   const chips = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([nm,cnt])=>
@@ -1389,8 +1417,8 @@ function renderN50(){
   const tbody = filtered.map(r=>{
     const delSub = r.delIsLive
       ? (r.delChg!=null ? `<span class="n50-subtag ${n50SignCls(r.delChg)}">${n50Signed(r.delChg,1,'%')}</span>` : '<span class="n50-subtag">Live</span>')
-      : '<span class="n50-subtag">EOD</span>';
-    const atsSub = r.eodAtsChg!=null ? `<span class="n50-subtag">EOD ATS ${n50Signed(r.eodAtsChg,1,'%')}</span>` : '';
+      : '<span class="n50-subtag n50-eod-tag">EOD</span>';
+    const atsSub = r.eodAtsChg!=null ? `<span class="n50-subtag n50-eod-tag">EOD ATS ${n50Signed(r.eodAtsChg,1,'%')}</span>` : '';
     const futSub = n50ShortFut(r.futSig) ? `<span class="n50-subtag">${n50ShortFut(r.futSig)}</span>` : '';
     const optSub = (r.optSig && r.optSig!=='Illiquid / N/A' && r.optSig!=='Neutral') ? `<span class="n50-subtag">${r.optSig}</span>` : '';
     const isDiv = (r.div||'').includes('Div');
@@ -1400,6 +1428,7 @@ function renderN50(){
       <td><span class="n50-pill ${n50PillCls(r.regime)}">${r.rid ? r.rid+'. ' : ''}${r.regime}</span></td>
       <td>${n50Fmt(r.ltp,2)}</td>
       <td class="${n50SignCls(r.ret)}">${n50Signed(r.ret,2,'%')}</td>
+      <td class="${n50SignCls(r.contrib)}"><strong>${r.contrib!=null?n50Signed(r.contrib,1):'—'}</strong></td>
       <td><strong>${r.delPct!=null?n50Fmt(r.delPct,2)+'%':'—'}</strong>${delSub}</td>
       <td>${r.del5d!=null?n50Fmt(r.del5d,2)+'%':'—'}</td>
       <td>${r.coiNt!=null?n50Fmt(r.coiNt,2):'—'}${atsSub}</td>
@@ -1431,15 +1460,26 @@ function renderN50(){
       <div class="n50-kpi"><div class="klbl">Delivery &gt; 5D Avg</div><div class="kval" style="color:#6eb4ff">${highDelCnt}</div><div class="kmeta">of ${rows.length} stocks (${payload.delIsLive?'Live NSE':'EOD baseline'})</div></div>
       <div class="n50-kpi"><div class="klbl">Bullish / Reversal</div><div class="kval n50-pos">${bullCnt}</div><div class="kmeta">Regimes 1, 2, 4, 5, 9 + Opt Support</div></div>
       <div class="n50-kpi"><div class="klbl">Bearish / Shakeout</div><div class="kval n50-neg">${bearCnt}</div><div class="kmeta">Regimes 6, 7, 8, 10 + Opt Resistance</div></div>
-      <div class="n50-kpi"><div class="klbl">Nifty 50 3-Min Live MF</div><div class="kval"><span class="n50-pos">${posMf}</span> <span class="n50-muted">/</span> <span class="n50-neg">${negMf}</span></div><div class="kmeta">+MF vs −MF • ${divCnt} Price/MF Divergences</div></div>
+      <div class="n50-kpi"><div class="klbl">Nifty 50 3-Min Live MF</div><div class="kval"><span class="n50-pos">${posMf}</span> <span class="n50-muted">/</span> <span class="n50-neg">${negMf}</span></div><div class="kmeta">+MF vs −MF • ${divCnt} Contrib/MF Divergences</div></div>
     </div>
-    <div class="n50-regimes">${chips}</div>
+    <div class="n50-regimes">
+      <div class="n50-chip${n50State.scope==='div_bull'?' active':''}" data-scope="div_bull" title="Negative Index Contribution but Positive Equity MF (stealth buying)"><span class="n50-pill n50-bull">Contrib − / MF +</span><strong>${divBullCnt}</strong></div>
+      <div class="n50-chip${n50State.scope==='div_bear'?' active':''}" data-scope="div_bear" title="Positive Index Contribution but Negative Equity MF (distribution into strength)"><span class="n50-pill n50-bear">Contrib + / MF −</span><strong>${divBearCnt}</strong></div>
+      <div class="n50-chip${n50State.scope==='div'?' active':''}" data-scope="div" title="All stocks where Index Contribution and Equity MF have opposite signs"><span class="n50-pill n50-warn">All Divergences</span><strong>${divCnt}</strong></div>
+      <div class="n50-chip${n50State.scope==='align_neg'?' active':''}" data-scope="align_neg" title="Both Index Contribution and Equity MF negative (aligned drag)"><span class="n50-pill n50-bear">Contrib − &amp; MF −</span><strong>${alignNegCnt}</strong></div>
+      <div class="n50-chip${n50State.scope==='align_pos'?' active':''}" data-scope="align_pos" title="Both Index Contribution and Equity MF positive (aligned leader)"><span class="n50-pill n50-bull">Contrib + &amp; MF +</span><strong>${alignPosCnt}</strong></div>
+      ${chips}
+    </div>
     <div class="n50-controls">
       <input id="n50Search" type="text" placeholder="Search Symbol (e.g. RELIANCE)" value="${n50State.q}" style="width:200px;">
       <select id="n50Scope">
         <option value="all"${n50State.scope==='all'?' selected':''}>All Nifty 50</option>
+        <option value="div"${n50State.scope==='div'?' selected':''}>Contrib vs MF Divergence (Both)</option>
+        <option value="div_bull"${n50State.scope==='div_bull'?' selected':''}>Contrib − / MF + (Bullish Div)</option>
+        <option value="div_bear"${n50State.scope==='div_bear'?' selected':''}>Contrib + / MF − (Bearish Div)</option>
+        <option value="align_neg"${n50State.scope==='align_neg'?' selected':''}>Contrib − &amp; MF − (Aligned Drag)</option>
+        <option value="align_pos"${n50State.scope==='align_pos'?' selected':''}>Contrib + &amp; MF + (Aligned Leader)</option>
         <option value="high_del"${n50State.scope==='high_del'?' selected':''}>Delivery % &gt; 5D Avg</option>
-        <option value="div"${n50State.scope==='div'?' selected':''}>Price / MF Divergences</option>
         <option value="bull"${n50State.scope==='bull'?' selected':''}>Bullish Regimes Only</option>
         <option value="bear"${n50State.scope==='bear'?' selected':''}>Bearish Regimes Only</option>
       </select>
@@ -1466,12 +1506,13 @@ function renderN50(){
           <th data-col="regime">Regime${sortArrow('regime')}</th>
           <th data-col="ltp">LTP${sortArrow('ltp')}</th>
           <th data-col="ret">Ret %${sortArrow('ret')}</th>
-          <th data-col="delPct">Del %${sortArrow('delPct')}</th>
-          <th data-col="del5d">5D Del %${sortArrow('del5d')}</th>
+          <th data-col="contrib">Contrib (pts)${sortArrow('contrib')}</th>
+          <th data-col="delPct" class="${payload.delIsLive?'':'n50-th-eod'}" title="${payload.delIsLive?'Live Intraday NSE Delivery %':'Showing EOD baseline Delivery % (run update_index4_defaults.py locally for live MySQL)'}">Del %${sortArrow('delPct')}</th>
+          <th data-col="del5d" class="n50-th-eod" title="EOD 5-day rolling average Delivery %">5D Del %${sortArrow('del5d')}</th>
           <th data-col="coiNt">Fut COI/NT${sortArrow('coiNt')}</th>
           <th data-col="turnCr">Turn (Cr)${sortArrow('turnCr')}</th>
           <th data-col="futMf">Fut MF (Cr)${sortArrow('futMf')}</th>
-          <th data-col="optMf">EOD Opt MF${sortArrow('optMf')}</th>
+          <th data-col="optMf" class="n50-th-eod" title="Prior-session EOD Stock Options Big-Player Net MF">EOD Opt MF${sortArrow('optMf')}</th>
           <th data-col="eqMf">N50 3m MF (Cr)${sortArrow('eqMf')}</th>
           <th>Cash / Fut / Opt</th>
         </tr></thead>
@@ -1479,8 +1520,11 @@ function renderN50(){
       </table>
     </div>`;
 
-  pane.querySelectorAll('.n50-chip').forEach(el=>{
+  pane.querySelectorAll('.n50-chip[data-reg]').forEach(el=>{
     el.onclick=()=>{ const reg=el.dataset.reg; n50State.regime = (n50State.regime===reg)?'':reg; renderN50(); };
+  });
+  pane.querySelectorAll('.n50-chip[data-scope]').forEach(el=>{
+    el.onclick=()=>{ const sc=el.dataset.scope; n50State.scope = (n50State.scope===sc)?'all':sc; renderN50(); };
   });
   pane.querySelectorAll('.n50-tbl th[data-col]').forEach(th=>{
     th.onclick=()=>{ const c=th.dataset.col; if(n50State.sortCol===c) n50State.sortAsc=!n50State.sortAsc; else { n50State.sortCol=c; n50State.sortAsc=false; } renderN50(); };
@@ -1497,7 +1541,7 @@ function renderN50(){
     renderN50();
   };
   document.getElementById('n50ExportBtn').onclick=()=>{
-    const cols=['sym','regime','ltp','ret','delPct','del5d','coiNt','turnCr','futMf','futSig','optMf','eqMf','div','cashSt','futSt','optSt'];
+    const cols=['sym','regime','ltp','ret','contrib','delPct','del5d','coiNt','turnCr','futMf','futSig','optMf','eqMf','div','cashSt','futSt','optSt'];
     const csv=[cols.join(','),...filtered.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
