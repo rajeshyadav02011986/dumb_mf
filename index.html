@@ -10,6 +10,7 @@
   :root{
     --bg:#16181d; --panel:#1d2026; --text:#e8eaed; --muted:#9aa0a6;
     --green:#67d97a; --green-dim:#3a7a46; --red:#e8736f; --red-dim:#8f4341;
+    --hc-pos:#f5b041; --hc-neg:#c084fc;
     --accent:#4d9fff; --grid:#2a2e36;
   }
   *{box-sizing:border-box; margin:0; padding:0;}
@@ -126,6 +127,7 @@
         <span>₹Cr</span>
       </div>
       <div class="toggle-wrap"><div class="switch on" id="cumToggle"></div><span>Show Cumulative</span></div>
+      <div class="toggle-wrap" title="Show separate Hand-Change (ownership transfer) bars &amp; tags"><div class="switch on" id="hcToggle"></div><span>Show Hand-Change</span></div>
     </div>
     <div id="chartwrap">
       <div class="sticky-top">
@@ -154,6 +156,8 @@
       <span class="it"><span class="sw" style="background:var(--red)"></span>Active Fresh Shorts (−ve)</span>
       <span class="it"><span class="sw" style="border:2px solid var(--red);background:transparent"></span>Closed Fresh Shorts</span>
       <span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--green),var(--green) 3.5px,var(--green-dim) 3.5px,var(--green-dim) 7px);border:1px solid var(--green)"></span>Excess Short Covering (&gt; today's shorts)</span>
+      <span class="it"><span class="sw" style="background:var(--hc-pos)"></span>⇄ Hand-Change (+ve / Bullish)</span>
+      <span class="it"><span class="sw" style="background:var(--hc-neg)"></span>⇄ Hand-Change (−ve / Bearish)</span>
     </div>
     <div class="sliderrow">
       <span class="tlabel" id="startLbl"></span>
@@ -164,7 +168,7 @@
       <span class="tlabel" id="endLbl" style="text-align:right"></span>
     </div>
     <div class="btnrow" id="presets"></div>
-    <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (<b>Solid Green</b> = active fresh longs; <b>Empty Green Outline</b> = closed fresh longs; <b>Striped Red</b> = net unwinding exceeding today's fresh longs). <b>Bottom bar</b> = Shorts (<b>Solid Red</b> = active fresh shorts; <b>Empty Red Outline</b> = closed fresh shorts; <b>Striped Green</b> = net covering exceeding today's fresh shorts). Left = CALL • Right = PUT.</div>
+    <div class="subnote">Dual-bar strike ladder: <b>Top bar</b> = Longs (<b>Solid Green</b> = active fresh longs; <b>Empty Green Outline</b> = closed fresh longs; <b>Striped Red</b> = net unwinding exceeding today's fresh longs). <b>Bottom bar</b> = Shorts (<b>Solid Red</b> = active fresh shorts; <b>Empty Red Outline</b> = closed fresh shorts; <b>Striped Green</b> = net covering exceeding today's fresh shorts). <b>Separate 3rd thin lane (⇄ HC)</b> = Ownership Hand-Change / Churn (<b>Amber</b> = +ve, <b>Violet</b> = −ve, tagged <b>[Carry]</b> / <b>[Fresh]</b> / <b>[Mixed]</b>; kept separate from OI-confirmed Net MF). Left = CALL • Right = PUT.</div>
   </div>
 
   <div id="trendPane">
@@ -188,11 +192,13 @@ try{ const s = localStorage.getItem('bpmf_v1'); if(s) DATA = JSON.parse(s); }cat
 /* ---------- state ---------- */
 let expKeys = Object.keys(DATA.expiries);
 let expKey = expKeys[0];
-let iStart = 0, iEnd = 0, cumMode = true, replayTimer = null;
+let iStart = 0, iEnd = 0, cumMode = true, showHC = true, replayTimer = null;
 let mfThreshold = 20;
 try{
   const savedTh = localStorage.getItem('bpmf_thresh');
   if(savedTh !== null && !isNaN(+savedTh) && +savedTh >= 0) mfThreshold = +savedTh;
+  const savedHC = localStorage.getItem('bpmf_show_hc');
+  if(savedHC !== null) showHC = (savedHC === '1');
 }catch(e){}
 
 const E = () => DATA.expiries[expKey];
@@ -256,9 +262,12 @@ PRESETS.forEach(([lbl,mins],idx)=>{
 });
 function clearPreset(){document.querySelectorAll('.btn').forEach(x=>x.classList.remove('active'));}
 
-/* ---------- cumulative toggle ---------- */
+/* ---------- cumulative & hand-change toggles ---------- */
 const ct=document.getElementById('cumToggle');
 ct.onclick=()=>{cumMode=!cumMode; ct.classList.toggle('on',cumMode); drawBars();};
+const hct=document.getElementById('hcToggle');
+hct.classList.toggle('on', showHC);
+hct.onclick=()=>{showHC=!showHC; hct.classList.toggle('on',showHC); try{localStorage.setItem('bpmf_show_hc', showHC?'1':'0');}catch(e){} computeYMax(); drawBars(true);};
 
 /* ---------- threshold filter ---------- */
 const thEl = document.getElementById('mfThresh');
@@ -409,6 +418,35 @@ function getTypedStrikeStats(d, side, s, idxStart, idxEnd, isCum){
   };
 }
 
+function getHCStrikeStats(d, side, s, idxStart, idxEnd, isCum){
+  const hc = side === 'ce' ? d.ceHC : d.peHC;
+  if(!hc) return {pos:0, neg:0, net:0, absNet:0, carry:0, fresh:0, mixed:0, tag:''};
+  const bIdx = baseIdx();
+  const tFrom = isCum ? bIdx : idxStart + 1;
+  const th = mfThreshold;
+  let pos=0, neg=0, carry=0, fresh=0, mixed=0;
+  for(let t = tFrom; t <= idxEnd; t++){
+    const vp = hc.pos[t][s] || 0;
+    const vn = hc.neg[t][s] || 0;
+    if(vp > th) pos += vp;
+    if(vn > th) neg += vn;
+    if(vp > th || vn > th){
+      carry += (hc.carry[t][s] || 0);
+      fresh += (hc.fresh[t][s] || 0);
+      mixed += (hc.mixed[t][s] || 0);
+    }
+  }
+  const net = pos - neg;
+  const absNet = Math.abs(net);
+  let tag = '';
+  if(absNet > 0.001){
+    if(mixed >= carry && mixed >= fresh && mixed > 0) tag = 'Mixed';
+    else if(fresh >= carry && fresh > 0) tag = 'Fresh';
+    else if(carry > 0) tag = 'Carry';
+  }
+  return {pos, neg, net, absNet, carry, fresh, mixed, tag};
+}
+
 const FIXED_YMAX = 250; // fixed ₹ Cr scale across days (auto-expands only if a day exceeds 250 Cr)
 let yMaxGlobal = FIXED_YMAX;
 function computeYMax(){
@@ -418,12 +456,17 @@ function computeYMax(){
     const c = getTypedStrikeStats(d, 'ce', s, bIdx, lastIdx, true);
     const p = getTypedStrikeStats(d, 'pe', s, bIdx, lastIdx, true);
     m = Math.max(m, c.longMaxExtent, c.shortMaxExtent, p.longMaxExtent, p.shortMaxExtent);
+    if(showHC){
+      const hcC = getHCStrikeStats(d, 'ce', s, bIdx, lastIdx, true);
+      const hcP = getHCStrikeStats(d, 'pe', s, bIdx, lastIdx, true);
+      m = Math.max(m, hcC.absNet, hcP.absNet);
+    }
   }
   yMaxGlobal = m > FIXED_YMAX ? Math.ceil(m / 50) * 50 : FIXED_YMAX;
 }
 
 /* ---------- draw ---------- */
-const ROW_H = 52; // generous vertical spacing per strike so dual bars never feel cramped
+const ROW_H = 58; // generous vertical spacing per strike for dual bars + separate HC lane
 function getChartH(){
   const ns = Math.max(E().strikes.length, 6);
   return M.t + M.b + ns * ROW_H;
@@ -566,6 +609,33 @@ function drawBars(isReplay){
     }
   }
 
+  const HC_POS='var(--hc-pos)', HC_NEG='var(--hc-neg)';
+  const hcBh = 8;
+  function sideHCBar(ym, hc, xf){
+    if(!showHC || !hc || hc.absNet <= 0.001) return;
+    const left = xf(1) < xf(0);
+    const col = hc.net >= 0 ? HC_POS : HC_NEG;
+    const yHcTop = ym + gap/2 + subBh + 2.5;
+    const xa = xf(0), xb = xf(hc.absNet);
+    plot.appendChild(el('rect',{
+      x: Math.min(xa, xb), y: yHcTop,
+      width: Math.abs(xb - xa), height: hcBh, rx: 2,
+      fill: col, opacity: 0.9
+    }));
+    const bx = left ? (xf(0) + 9) : (xf(0) - 9);
+    const mHc = el('text',{x:bx, y:yHcTop + hcBh - 0.5, 'text-anchor':'middle', fill:col, 'font-size':9.5, 'font-weight':700});
+    mHc.textContent = '⇄'; plot.appendChild(mHc);
+    const tagTxt = hc.tag ? ` [${hc.tag}]` : '';
+    const tl = el('text',{
+      x: xf(hc.absNet) + (left ? -7 : 7),
+      y: yHcTop + hcBh - 0.5,
+      'text-anchor': left ? 'end' : 'start',
+      fill: col, 'font-size': 10, 'font-weight': 700
+    });
+    tl.textContent = (hc.net >= 0 ? '+' : '-') + hc.absNet.toFixed(1) + ' HC' + tagTxt;
+    plot.appendChild(tl);
+  }
+
   const vals=[];
   for(let i=0;i<ns;i++){
     const s=i, ym=rowY(i);
@@ -585,21 +655,27 @@ function drawBars(isReplay){
 
     const ceStats = getTypedStrikeStats(d, 'ce', s, iStart, iEnd, cumMode);
     const peStats = getTypedStrikeStats(d, 'pe', s, iStart, iEnd, cumMode);
+    const ceHCStats = getHCStrikeStats(d, 'ce', s, iStart, iEnd, cumMode);
+    const peHCStats = getHCStrikeStats(d, 'pe', s, iStart, iEnd, cumMode);
     const ivCe = d.ivCe ? d.ivCe[iEnd][s] : null;
     const ivPe = d.ivPe ? d.ivPe[iEnd][s] : null;
 
-    vals.push({strike:strikes[s], ceStats, peStats, ivCe, ivPe, ym});
+    vals.push({strike:strikes[s], ceStats, peStats, ceHCStats, peHCStats, ivCe, ivPe, ym});
     sideDualTyped(ym, ceStats, xLft);
     sideDualTyped(ym, peStats, xRgt);
+    sideHCBar(ym, ceHCStats, xLft);
+    sideHCBar(ym, peHCStats, xRgt);
   }
 
   const netCE  = vals.reduce((a,v)=>a+v.ceStats.net, 0);
   const longCE = vals.reduce((a,v)=>a+v.ceStats.longNet, 0);
   const shrtCE = vals.reduce((a,v)=>a+v.ceStats.shortNet, 0);
+  const hcNetCE = vals.reduce((a,v)=>a+v.ceHCStats.net, 0);
 
   const netPE  = vals.reduce((a,v)=>a+v.peStats.net, 0);
   const longPE = vals.reduce((a,v)=>a+v.peStats.longNet, 0);
   const shrtPE = vals.reduce((a,v)=>a+v.peStats.shortNet, 0);
+  const hcNetPE = vals.reduce((a,v)=>a+v.peHCStats.net, 0);
 
   // IV change since morning (09:15) from expiry-level IV_vwap (fallback to avg strike IV_ch)
   const bIdx = baseIdx();
@@ -621,10 +697,10 @@ function drawBars(isReplay){
   const ivDeltaCE = calcIvDelta(d.ivVwapCe, d.ivCe);
   const ivDeltaPE = calcIvDelta(d.ivVwapPe, d.ivPe);
 
-  // Sticky Net MF summary cards inside topSvg
-  const netBox=(x,label,netVal,longVal,shrtVal,ivInfo)=>{
+  // Sticky Net MF summary cards inside topSvg (OI-confirmed Net MF untouched; separate HC readout appended)
+  const netBox=(x,label,netVal,longVal,shrtVal,ivInfo,hcNetVal)=>{
     const col = netVal >= 0 ? GRN : RED;
-    topSvg.appendChild(el('rect',{x,y:26,width:280,height:68,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
+    topSvg.appendChild(el('rect',{x,y:26,width:316,height:68,rx:8,fill:'#0d0e11',stroke:col,'stroke-width':1.4}));
     const t1=el('text',{x:x+12,y:42,fill:'var(--muted)','font-size':11});
     t1.textContent=label; topSvg.appendChild(t1);
     const t2=el('text',{x:x+12,y:59,fill:col,'font-size':15.5,'font-weight':700});
@@ -653,11 +729,20 @@ function drawBars(isReplay){
       naSpan.textContent='—';
       t4.appendChild(naSpan);
     }
+    if(showHC && Math.abs(hcNetVal) > 0.05){
+      const sepSpan=el('tspan',{fill:'var(--muted)'});
+      sepSpan.textContent='  |  ';
+      t4.appendChild(sepSpan);
+      const hcCol = hcNetVal >= 0 ? HC_POS : HC_NEG;
+      const hcSpan=el('tspan',{fill:hcCol,'font-weight':700});
+      hcSpan.textContent=`⇄ HC: ${hcNetVal>=0?'+':''}${hcNetVal.toFixed(1)}`;
+      t4.appendChild(hcSpan);
+    }
     topSvg.appendChild(t4);
   };
   const thTag = mfThreshold > 0 ? ` (|MF| > ${mfThreshold})` : ' (ALL)';
-  netBox(M.l+4,'NET CALL MF'+thTag,netCE,longCE,shrtCE,ivDeltaCE);
-  netBox(W-M.r-284,'NET PUT MF'+thTag,netPE,longPE,shrtPE,ivDeltaPE);
+  netBox(M.l+4,'NET CALL MF'+thTag,netCE,longCE,shrtCE,ivDeltaCE,hcNetCE);
+  netBox(W-M.r-320,'NET PUT MF'+thTag,netPE,longPE,shrtPE,ivDeltaPE,hcNetPE);
 
   const spot=d.spot[iEnd];
   let spotRatio = 0.5;
@@ -678,7 +763,7 @@ function drawBars(isReplay){
   }
 
   const tip=document.getElementById('tooltip'), wrap=document.getElementById('chartwrap');
-  const fmtSideTip=(sideName, st, iv)=>{
+  const fmtSideTip=(sideName, st, iv, hc)=>{
     const ivStr = (iv!==null && !isNaN(iv)) ? ` <span style="color:var(--muted)">| ΔIV: ${iv>=0?'+':''}${iv.toFixed(2)}</span>` : '';
     const longCol = st.longNet>=0?GRN:RED;
     const shrtCol = st.shortNet>=0?RED:GRN;
@@ -689,17 +774,28 @@ function drawBars(isReplay){
     const shrtLabel = st.shortNet >= 0
       ? `▼ Short Bar: −${st.shortNet.toFixed(2)} active <span style="color:var(--muted)">(Fresh Short: −${st.fs.toFixed(2)} − Cover: ${st.sc.toFixed(2)})</span>`
       : `▼ Short Bar: +${Math.abs(st.shortNet).toFixed(2)} excess cover <span style="color:var(--muted)">(Fresh Short: −${st.fs.toFixed(2)} − Cover: ${st.sc.toFixed(2)})</span>`;
+    let hcLine = '';
+    if(showHC && hc && (hc.pos > 0.001 || hc.neg > 0.001)){
+      const hcCol = hc.net >= 0 ? HC_POS : HC_NEG;
+      const parts = [];
+      if(hc.carry > 0.001) parts.push(`Carry: ${hc.carry.toFixed(1)}`);
+      if(hc.fresh > 0.001) parts.push(`Today Fresh: ${hc.fresh.toFixed(1)}`);
+      if(hc.mixed > 0.001) parts.push(`Mixed: ${hc.mixed.toFixed(1)}`);
+      const brk = parts.length ? ` <span style="color:var(--muted)">(${parts.join(' | ')})</span>` : '';
+      hcLine = `<div style="color:${hcCol};padding-left:8px;">⇄ Hand-Change: ${hc.net>=0?'+':''}${hc.net.toFixed(2)} Cr${brk}</div>`;
+    }
     return `<div style="margin-top:5px;font-weight:700;color:${netCol}">${sideName} Net: ${st.net>=0?'+':''}${st.net.toFixed(2)} Cr${ivStr}</div>`
       + `<div style="color:${longCol};padding-left:8px;">${longLabel}</div>`
-      + `<div style="color:${shrtCol};padding-left:8px;">${shrtLabel}</div>`;
+      + `<div style="color:${shrtCol};padding-left:8px;">${shrtLabel}</div>`
+      + hcLine;
   };
   vals.forEach(v=>{
     const hz=el('rect',{x:M.l,y:v.ym-rowH/2,width:W-M.l-M.r,height:rowH,fill:'transparent'});
     hz.addEventListener('mousemove',ev=>{
       const r=wrap.getBoundingClientRect();
       tip.innerHTML=`<div class="tt-strike">Strike ${v.strike} <span style="font-weight:400;font-size:12px;color:var(--muted)">(${fmtT(d.times[iStart])} → ${fmtT(d.times[iEnd])})</span></div>`
-        + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe)
-        + fmtSideTip('PUT (PE)', v.peStats, v.ivPe);
+        + fmtSideTip('CALL (CE)', v.ceStats, v.ivCe, v.ceHCStats)
+        + fmtSideTip('PUT (PE)', v.peStats, v.ivPe, v.peHCStats);
       tip.style.display='block';
       let tx=ev.clientX-r.left+14;
       if(tx+370>r.width)tx-=390;
@@ -779,6 +875,8 @@ function transformBP(rows){
     const ivVwapCe=times.map(()=>null), ivVwapPe=times.map(()=>null);
     const ceFL=mk0(), ceFS=mk0(), ceLU=mk0(), ceSC=mk0();
     const peFL=mk0(), peFS=mk0(), peLU=mk0(), peSC=mk0();
+    const ceHC={pos:mk0(), neg:mk0(), carry:mk0(), fresh:mk0(), mixed:mk0()};
+    const peHC={pos:mk0(), neg:mk0(), carry:mk0(), fresh:mk0(), mixed:mk0()};
 
     const addTyped=(t, s, rawMf, rawType, fl, fs, lu, sc)=>{
       const mag = Math.abs(+rawMf || 0);
@@ -790,6 +888,18 @@ function transformBP(rows){
       else if(tp === 'short covering') sc[t][s] += mag;
     };
 
+    const addHC=(t, s, rawMf, rawType, bucket)=>{
+      const val = +rawMf || 0;
+      const mag = Math.abs(val);
+      if(mag <= 0) return;
+      if(val > 0) bucket.pos[t][s] += mag;
+      else bucket.neg[t][s] += mag;
+      const tp = String(rawType || '').trim().toLowerCase();
+      if(tp.includes('mixed')) bucket.mixed[t][s] += mag;
+      else if(tp.includes('fresh')) bucket.fresh[t][s] += mag;
+      else if(tp.includes('carry')) bucket.carry[t][s] += mag;
+    };
+
     g.forEach(r=>{
       const t=iT.get(tKey(r._ts)), s=iS.get(+r.strike);
       ce[t][s]=+r.big_mf_cumsum_ce||0; pe[t][s]=+r.big_mf_cumsum_pe||0;
@@ -799,6 +909,8 @@ function transformBP(rows){
       if(r.IV_vwap_pe!=null && ivVwapPe[t]==null) ivVwapPe[t]=+r.IV_vwap_pe;
       addTyped(t, s, r.big_mf_ce, r.mf_type_ce, ceFL, ceFS, ceLU, ceSC);
       addTyped(t, s, r.big_mf_pe, r.mf_type_pe, peFL, peFS, peLU, peSC);
+      addHC(t, s, r.hc_mf_ce, r.hc_type_ce, ceHC);
+      addHC(t, s, r.hc_mf_pe, r.hc_type_pe, peHC);
       if(r.underlying!=null && spot[t]==null) spot[t]=Math.round(r.underlying*10)/10;
     });
 
@@ -826,6 +938,7 @@ function transformBP(rows){
       ce, pe,
       ceTyped:{fl:ceFL, fs:ceFS, lu:ceLU, sc:ceSC},
       peTyped:{fl:peFL, fs:peFS, lu:peLU, sc:peSC},
+      ceHC, peHC,
       ivCe, ivPe, ivVwapCe, ivVwapPe, spot};
   });
 
