@@ -512,7 +512,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: LONG_COL, 'font-size': 11, 'font-weight': 700
         });
-        tp.textContent = '+' + activeLong.toFixed(1);
+        tp.textContent = 'L +' + activeLong.toFixed(1);
         plot.appendChild(tp);
       }else{
         const excessUnwind = Math.abs(st.longNet);
@@ -527,7 +527,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: SHRT_COL, 'font-size': 11, 'font-weight': 700
         });
-        tp.textContent = '-' + excessUnwind.toFixed(1);
+        tp.textContent = 'L -' + excessUnwind.toFixed(1);
         plot.appendChild(tp);
       }
     }
@@ -545,7 +545,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: SHRT_COL, 'font-size': 11, 'font-weight': 700
         });
-        tn.textContent = '-' + activeShort.toFixed(1);
+        tn.textContent = 'S -' + activeShort.toFixed(1);
         plot.appendChild(tn);
       }else{
         const excessCover = Math.abs(st.shortNet);
@@ -560,7 +560,7 @@ function drawBars(isReplay){
           'text-anchor': left ? 'end' : 'start',
           fill: LONG_COL, 'font-size': 11, 'font-weight': 700
         });
-        tn.textContent = '+' + excessCover.toFixed(1);
+        tn.textContent = 'S +' + excessCover.toFixed(1);
         plot.appendChild(tn);
       }
     }
